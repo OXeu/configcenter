@@ -106,7 +106,10 @@ describe('secret configuration', () => {
       .find((button) => button.text() === 'Edit')!
       .trigger('click')
     await settleDialog()
-    const dialog = wrapper.get('dialog')
+    const dialog = wrapper.get('dialog.drawer-panel')
+    expect(dialog.attributes('data-size')).toBe('wide')
+    await dialog.get('button[aria-label="Full width"]').trigger('click')
+    expect(dialog.attributes('data-expanded')).toBe('true')
     expect(dialog.get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
     expect(dialog.find('textarea').exists()).toBe(false)
     expect(dialog.text()).toContain(row.value)

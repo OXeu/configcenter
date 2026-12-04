@@ -120,14 +120,36 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <p v-if="data.page === 'keys'" class="mt-2 text-sm text-muted-foreground">
-    {{ msg('keys.description') }}
-  </p>
-  <div class="flex flex-wrap gap-2 my-4">
-    <template v-if="data.page === 'project'">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
+      <h1 id="main" tabindex="-1" class="break-words text-2xl font-semibold tracking-tight">
+        {{ title }}
+      </h1>
+      <p v-if="data.page === 'keys'" class="mt-1 text-sm text-muted-foreground">
+        {{ msg('keys.description') }}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button v-if="showViewSwitch" :disabled="state.busy" @click="toggleView" variant="secondary">
+        {{ viewLabel }}
+      </Button>
+      <Button :disabled="state.busy" @click="refresh" variant="secondary">
+        {{ msg('common.refresh') }}
+      </Button>
+      <Button v-if="canCreate" :disabled="state.busy" @click="edit()" variant="primary">
+        {{ msg('common.create') }}
+      </Button>
+    </div>
+  </header>
+  <div
+    v-if="data.page === 'project'"
+    class="card flex flex-wrap items-center justify-between gap-2"
+  >
+    <div class="flex flex-wrap gap-1">
       <Button
         v-for="tab in tabs"
         :key="tab"
+        :aria-pressed="state.tab === tab"
         :data-active="state.tab === tab"
         :disabled="state.busy"
         @click="select(tab)"
@@ -136,6 +158,8 @@ onUnmounted(() => {
       >
         {{ msg(`projects.${tab}`) }}
       </Button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
       <DropdownMenu :disabled="state.busy" :label="environmentLabel">
         <Button
           v-for="env in state.environments"
@@ -160,16 +184,7 @@ onUnmounted(() => {
       >
         {{ msg('common.newEnvironment') }}
       </Button>
-    </template>
-    <Button v-if="showViewSwitch" :disabled="state.busy" @click="toggleView" variant="secondary">
-      {{ viewLabel }}
-    </Button>
-    <Button :disabled="state.busy" @click="refresh" variant="secondary">
-      {{ msg('common.refresh') }}
-    </Button>
-    <Button v-if="canCreate" :disabled="state.busy" @click="edit()" variant="primary">
-      {{ msg('common.create') }}
-    </Button>
+    </div>
   </div>
   <div class="table-scroll">
     <table class="table" :aria-label="title" :aria-busy="state.busy">
@@ -189,9 +204,10 @@ onUnmounted(() => {
             <NavigationLink
               v-if="data.page === 'projects' && column === 'name'"
               :href="`/projects/${encodeURIComponent(row.slug)}`"
+              class="font-medium text-primary hover:underline"
               >{{ row.name }}</NavigationLink
             >
-            <span v-else class="whitespace-pre-wrap break-all">{{ cell(row, column) }}</span>
+            <span v-else class="whitespace-pre-wrap break-words">{{ cell(row, column) }}</span>
             <span v-if="primaryBadge(row, column)" class="badge ml-2">
               {{ msg('environments.primary') }}
             </span>

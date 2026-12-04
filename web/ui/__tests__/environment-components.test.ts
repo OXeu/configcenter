@@ -151,7 +151,7 @@ it.each([
     expect(wrapper.get('dialog').text()).toContain(label)
     expect(wrapper.find('dialog .dropdown').exists()).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
-    await wrapper.get('dialog button[type="button"]').trigger('click')
+    await wrapper.get('dialog form button[type="button"]').trigger('click')
     await settle()
     expect(fetchMock).not.toHaveBeenCalled()
     await trigger.trigger('click')
@@ -182,7 +182,7 @@ it('confirms environment renaming, preserves cancellation and follows the select
   expect(wrapper.get('dialog').text()).toContain('breaks existing business connections')
   expect(wrapper.get('dialog button[type="submit"]').classes()).toContain('btn-danger')
   await wrapper.get('dialog input').setValue('preview')
-  await wrapper.get('dialog button[type="button"]').trigger('click')
+  await wrapper.get('.drawer-footer button[type="button"]').trigger('click')
   expect(fetchMock.mock.calls.some(([, init]) => init.method === 'PATCH')).toBe(false)
   await row
     .findAll('button')

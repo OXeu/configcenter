@@ -157,14 +157,14 @@ describe('API key scope editor', () => {
   })
 
   it('validates empty grants and hides wildcard projects for regular users', async () => {
-    const wrapper = mount(App, { props: { data } })
+    const wrapper = mount(App, { props: { data }, attachTo: document.body })
     await settled()
     await wrapper
       .findAll('button')
       .find((button) => button.text() === 'Create')!
       .trigger('click')
     await settled()
-    const dialog = wrapper.get('dialog')
+    const dialog = wrapper.get<HTMLDialogElement>('dialog.drawer-panel')
     await dialog.get('input:not([type="checkbox"])').setValue('Reader')
     await dialog.get('[role="combobox"]').trigger('click')
     expect(dialog.findAll('[role="option"]').map((option) => option.text())).toEqual([
@@ -172,16 +172,21 @@ describe('API key scope editor', () => {
       'Shipping (shipping)',
     ])
     await dialog.get('[role="combobox"]').trigger('keydown', { key: 'Escape' })
-    await dialog.get('form').trigger('submit')
+    const submit = dialog.get<HTMLButtonElement>('.drawer-footer button[type="submit"]')
+    expect(submit.element.form).toBe(dialog.get('form').element)
+    await submit.trigger('click')
     await settled()
     expect(dialog.text()).toContain('Choose a project and at least one permission for each scope.')
     expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(false)
     await dialog.get('[role="checkbox"][value="config:read"]').trigger('click')
-    await dialog.get('form').trigger('submit')
+    await submit.trigger('click')
     await settled()
-    expect(dialog.text()).toContain('cc_once')
-    expect(dialog.element.open).toBe(true)
-    expect(dialog.findAll('[role="checkbox"]')).toHaveLength(0)
+    const token = wrapper.get<HTMLDialogElement>('dialog.dialog-panel')
+    expect(token.get('code').text()).toBe('cc_once')
+    expect(token.element.open).toBe(true)
+    expect(dialog.element.open).toBe(false)
+    expect(wrapper.find('dialog.drawer-panel').exists()).toBe(false)
+    expect(token.findAll('[role="checkbox"]')).toHaveLength(0)
     wrapper.unmount()
   })
 })

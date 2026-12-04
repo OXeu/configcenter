@@ -17,8 +17,8 @@ const details = computed(() => {
   if (!consent) return []
   return [
     { label: msg('oauth.account'), value: props.data.me?.email ?? '' },
-    { label: msg('oauth.resource'), value: consent.resource },
-    { label: msg('oauth.redirect'), value: consent.redirectUri },
+    { label: msg('oauth.resource'), value: consent.resource, mono: true },
+    { label: msg('oauth.redirect'), value: consent.redirectUri, mono: true },
   ]
 })
 
@@ -43,6 +43,9 @@ async function decide(approve: boolean) {
   <ConsentCard
     v-if="data.consent"
     :title="clientTitle"
+    :eyebrow="msg('oauth.title')"
+    brand-logo-src="/static/brand/icon-32.webp"
+    brand-logo-srcset="/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x"
     :description="msg('oauth.permissions')"
     :details="details"
     :allow-label="msg('oauth.allow')"

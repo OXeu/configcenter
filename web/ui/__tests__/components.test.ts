@@ -54,7 +54,7 @@ beforeEach(() => {
   }
 })
 describe('Vue pages', () => {
-  it('renders projects safely and opens the shared creation dialog', async () => {
+  it('renders projects safely and opens the shared creation drawer', async () => {
     const wrapper = mount(App, { props: { data } })
     await vi.dynamicImportSettled()
     await flushPromises()
@@ -68,7 +68,8 @@ describe('Vue pages', () => {
     await flushPromises()
     await vi.dynamicImportSettled()
     await flushPromises()
-    expect(wrapper.get('dialog').element.open).toBe(true)
+    expect(wrapper.get<HTMLDialogElement>('dialog.drawer-panel').element.open).toBe(true)
+    expect(wrapper.get('dialog').attributes('data-size')).toBe('normal')
     expect(wrapper.findAll('dialog input')).toHaveLength(3)
     expect(wrapper.findAll('main input:not(dialog input)')).toHaveLength(0)
     wrapper.unmount()
@@ -90,9 +91,9 @@ describe('Vue pages', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
     expect(vi.mocked(fetch).mock.calls).toHaveLength(calls)
-    expect(wrapper.get('dialog').element.open).toBe(true)
+    expect(wrapper.get<HTMLDialogElement>('dialog.dialog-panel').element.open).toBe(true)
     expect(wrapper.get('dialog button[type="submit"]').classes()).toContain('btn-danger')
-    await wrapper.get('dialog button[type="button"]').trigger('click')
+    await wrapper.get('dialog form button[type="button"]').trigger('click')
     expect(vi.mocked(fetch).mock.calls).toHaveLength(calls)
     await more.trigger('click')
     await wrapper.get('[data-danger-action="deleteProject"]').trigger('click')
@@ -119,10 +120,38 @@ describe('Vue pages', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
     expect(wrapper.findAll('button').some((b) => b.text() === 'Create')).toBe(false)
-    expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
-    await wrapper.get('button[aria-controls]').trigger('click')
+    expect(wrapper.find('.workspace-nav a[href="/settings"]').exists()).toBe(false)
+    await wrapper.get('.workspace-utilities button[aria-controls]').trigger('click')
     expect(wrapper.find('a[href="/language?lang=zh-CN"]').exists()).toBe(true)
     wrapper.unmount()
+  })
+  it('marks the current workspace section and persists the collapsed sidebar', async () => {
+    const wrapper = mount(App, { props: { data } })
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('workspace')
+    expect(wrapper.get('.workspace-brand-link').text()).toBe('configcenter')
+    expect(wrapper.get('.workspace-nav a[aria-current="page"]').attributes('href')).toBe(
+      '/projects',
+    )
+    expect(wrapper.get('.workspace-nav a[href="/settings"] i').classes()).toContain(
+      'ri-settings-3-line',
+    )
+    await wrapper.get('button[aria-label="Collapse sidebar"]').trigger('click')
+    expect(wrapper.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('true')
+    wrapper.unmount()
+
+    const project = mount(App, {
+      props: { data: { ...data, page: 'project', project: { slug: 'billing', name: 'Billing' } } },
+    })
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(project.get('.workspace-nav a[aria-current="page"]').attributes('href')).toBe(
+      '/projects',
+    )
+    const expand = project.get('button[aria-label="Expand sidebar"]')
+    expect(expand.attributes('aria-expanded')).toBe('false')
+    await expand.trigger('click')
+    expect(project.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('false')
+    project.unmount()
   })
   it('reports a disabled login using a toast', async () => {
     const wrapper = mount(App, {
@@ -131,7 +160,34 @@ describe('Vue pages', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
     expect(notify).toHaveBeenCalledWith('info', 'OAuth is not configured on this server.')
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('auth')
+    expect(wrapper.find('.workspace-sidebar').exists()).toBe(false)
+    expect(wrapper.get('.workspace-auth-stage .auth-card').text()).toContain('Sign in')
+    expect(wrapper.find('.workspace-auth-utilities .ri-global-line').exists()).toBe(true)
     expect(wrapper.find('a[href="/auth/login"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+  it('centers consent in the auth shell with theme and language controls', async () => {
+    const wrapper = mount(App, {
+      props: {
+        data: {
+          ...data,
+          page: 'oauth-consent',
+          consent: {
+            request: 'request-id',
+            clientName: 'External client',
+            redirectUri: 'https://client.example/callback',
+            resource: 'https://configcenter.example/mcp',
+          },
+        },
+      },
+    })
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(wrapper.get('.workspace-auth-stage .consent-card').text()).toContain('External client')
+    expect(wrapper.find('.workspace-account').exists()).toBe(false)
+    await wrapper.get('.workspace-auth-utilities button[aria-controls]').trigger('click')
+    expect(wrapper.find('a[href="/language?lang=zh-CN"]').exists()).toBe(true)
     wrapper.unmount()
   })
   it('switches page, dialog and toast themes from the header and restores the choice', async () => {
@@ -197,7 +253,7 @@ describe('Vue pages', () => {
     await flushPromises()
     expect(wrapper.find('a[href="/keys"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
-    await wrapper.get('header .dropdown:last-child button').trigger('click')
+    await wrapper.get('.workspace-account button').trigger('click')
     const menu = wrapper.get('.dropdown-content')
     expect(menu.find(`.role-badge .${icon}`).exists()).toBe(true)
     expect(menu.find('a[href="/keys"]').exists()).toBe(true)
@@ -256,13 +312,14 @@ describe('Vue pages', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(notify).not.toHaveBeenCalled()
     expect(wrapper.attributes('data-theme')).toBe('dark')
+    expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('docs')
     expect(wrapper.get('header img').attributes('src')).toBe('/static/brand/icon-32.webp')
-    expect(wrapper.get('a[href="/docs/api"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.get('header nav a[aria-current="page"]').attributes('href')).toBe('/docs/api')
+    expect(wrapper.findAll('header nav a[aria-current="page"]')).toHaveLength(1)
     expect(wrapper.find('a[href="/docs/api.md"]').exists()).toBe(true)
     expect(wrapper.get('a[href="/docs/mcp"]').text()).toBe('MCP')
     expect(wrapper.find('main').exists()).toBe(false)
     expect(wrapper.find('dialog').exists()).toBe(false)
-    expect(wrapper.classes()).not.toContain('min-h-screen')
     await wrapper.get('button[aria-label="Light mode"]').trigger('click')
     expect(localStorage.getItem('cc_theme')).toBe('light')
     wrapper.unmount()

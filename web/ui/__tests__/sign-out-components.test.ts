@@ -43,10 +43,8 @@ function header(lang = 'en') {
     props: {
       data: { ...data, lang },
       msg: createCopy(lang).msg,
-      title: 'Documentation',
-      subtitle: '',
       theme: 'light',
-      headerOnly: true,
+      mode: 'docs',
     },
     attachTo: document.body,
   })
@@ -68,12 +66,13 @@ describe('sign-out confirmation', () => {
     const wrapper = header(lang)
     expect(wrapper.find('[data-danger-action="signOut"]').exists()).toBe(false)
     await requestSignOut(wrapper)
-    const dialog = wrapper.get('dialog')
+    const dialog = wrapper.get<HTMLDialogElement>('dialog.dialog-panel')
     expect(dialog.element.open).toBe(true)
-    expect(dialog.attributes('aria-label')).toBe(title)
+    expect(dialog.get('h2').attributes('id')).toBe(dialog.attributes('aria-labelledby'))
+    expect(dialog.get('h2').text()).toBe(title)
     expect(dialog.get('button[type="submit"]').classes()).toContain('btn-danger')
     expect(fetch).not.toHaveBeenCalled()
-    await dialog.get('button[type="button"]').trigger('click')
+    await dialog.get('form button[type="button"]').trigger('click')
     expect(wrapper.find('dialog').exists()).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(wrapper.get('button[aria-label^="Reader "]').element)

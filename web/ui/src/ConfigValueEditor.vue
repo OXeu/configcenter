@@ -127,6 +127,8 @@ function format() {
 <style scoped>
 .config-value-frame {
   position: relative;
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
   color: var(--color-foreground);
 }
 .config-value-mirror {
@@ -138,9 +140,10 @@ function format() {
 .config-value-mirror pre,
 :slotted(.config-value-input) {
   padding: 0.625rem 0.75rem;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   font-variant-ligatures: none;
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
   white-space: pre;
   overflow-wrap: normal;
@@ -149,13 +152,14 @@ function format() {
 :slotted(.config-value-input) {
   position: relative;
   display: block;
-  height: 10rem;
-  min-height: 5rem;
-  max-height: 50dvh;
+  height: clamp(10rem, 36dvh, 24rem);
+  min-height: 6rem;
+  max-height: 60dvh;
   overflow: auto;
   resize: vertical;
 }
 .is-highlighted :slotted(.config-value-input) {
+  background: transparent;
   color: transparent;
   caret-color: var(--color-foreground);
 }

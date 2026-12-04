@@ -3,36 +3,78 @@ import Button from '@oxeu/center-common/ui/Button.vue'
 import { navigateDocument } from '@oxeu/center-common/ui/navigation.ts'
 import NavigationLink from '@oxeu/center-common/ui/NavigationLink.vue'
 import DropdownMenu from '@oxeu/center-common/ui/DropdownMenu.vue'
+import WorkspaceShell from '@oxeu/center-common/ui/WorkspaceShell.vue'
 import DangerActions from './DangerActions.vue'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { api } from './core.ts'
 import { createPage } from './page.ts'
 import { createForm } from './forms.ts'
 import { dangerAction } from './danger.ts'
+import type { PageData } from './data.ts'
+import type { Copy } from './i18n.ts'
+import type { Theme } from './theme.ts'
 
 const DialogPanel = defineAsyncComponent(() => import('./DialogPanel.vue'))
 
-import type { PageData } from './data.ts'
+const { data, msg, theme, mode } = defineProps<{
+  data: PageData
+  msg: Copy['msg']
+  theme: Theme
+  mode: 'workspace' | 'docs' | 'auth'
+}>()
 
-const props = defineProps({
-  data: { type: Object, required: true },
-  msg: { type: Function, required: true },
-  title: { type: String, required: true },
-  subtitle: { type: String, required: true },
-  theme: { type: String, required: true },
-  headerOnly: { type: Boolean, default: false },
-})
-
-const emit = defineEmits(['toggle-theme'])
+const emit = defineEmits<{ toggleTheme: [] }>()
 const brandIcon = {
   src: '/static/brand/icon-32.webp',
   srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
 }
-const themeLabel = computed(() => msg(props.theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
-const themeIcon = computed(() => (props.theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
+const themeLabel = computed(() => msg(theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
+const themeIcon = computed(() => (theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
+const navLabel = computed(() => msg(mode === 'docs' ? 'docs.navigation' : 'nav.main'))
+const docPage = computed(() => data.docPage ?? 'index')
+const rawDocument = computed(() => `/docs/${docPage.value}.md`)
+const docsLinks = [
+  { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'ri-book-open-line' },
+  { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'ri-code-s-slash-line' },
+  { page: 'sdk', href: '/docs/sdk', label: 'docs.sdk', icon: 'ri-terminal-box-line' },
+  { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'ri-plug-line' },
+]
+const links = computed(() => {
+  const nav = []
+  if (data.loggedIn) {
+    nav.push({
+      href: '/projects',
+      label: msg('nav.projects'),
+      icon: 'ri-folder-line',
+      current: data.page === 'projects' || data.page === 'project',
+    })
+  }
+  if (data.isAdmin) {
+    nav.push({
+      href: '/settings',
+      label: msg('title.settings'),
+      icon: 'ri-settings-3-line',
+      current: data.page === 'settings',
+    })
+  }
+  if (mode === 'docs') {
+    return nav.concat(
+      docsLinks.map((link) => ({
+        href: link.href,
+        label: msg(link.label),
+        icon: link.icon,
+        current: docPage.value === link.page,
+      })),
+    )
+  }
+  return nav.concat({
+    href: '/docs/',
+    label: msg('nav.docs'),
+    icon: 'ri-book-open-line',
+    current: false,
+  })
+})
 
-const data = props.data as PageData
-const msg = props.msg as (id: string, vars?: Record<string, string>) => string
 const avatarFailed = ref(false)
 const avatarSource = computed(() => data.me?.avatar_url ?? '')
 const showAvatar = computed(() => Boolean(avatarSource.value) && !avatarFailed.value)
@@ -43,16 +85,14 @@ const roleIcon = computed(() => {
   if (data.me?.role === 'admin') return 'ri-vip-crown-line'
   return 'ri-eye-line'
 })
-const avatarInitial = computed(() => {
-  const name = data.me?.name.trim() || data.me?.email || ''
-  return Array.from(name)[0]?.toLocaleUpperCase() ?? ''
-})
-const identityLabel = computed(() => `${data.me?.name ?? ''} ${roleLabel.value}`)
+const accountName = computed(() => data.me?.name.trim() || data.me?.email || '')
+const avatarInitial = computed(() => Array.from(accountName.value)[0]?.toLocaleUpperCase() ?? '')
+const identityLabel = computed(() => `${accountName.value} ${roleLabel.value}`.trim())
 const roleLabel = computed(() => (data.me === null ? '' : msg(`role.${data.me.role}`)))
 const form = createForm(createPage(data))
 const userMenu = ref<InstanceType<typeof DropdownMenu> | null>(null)
 const accountActions = computed(() => [
-  dangerAction(form, 'signOut', msg('nav.signOut'), data.me?.name ?? '', logout),
+  dangerAction(form, 'signOut', msg('nav.signOut'), accountName.value, logout),
 ])
 watch(
   () => form.open,
@@ -70,54 +110,59 @@ async function logout(): Promise<void> {
 </script>
 
 <template>
-  <NavigationLink class="sr-only" href="#main">{{ msg('nav.skip') }}</NavigationLink>
-  <header class="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:gap-4 sm:px-6">
-    <Button
-      class="mr-auto sm:mr-0"
-      href="/projects"
-      :aria-label="msg('app.name')"
-      variant="ghost"
-      content="icon"
-    >
-      <template #icon
-        ><img :src="brandIcon.src" :srcset="brandIcon.srcset" width="32" height="32" alt=""
-      /></template>
-    </Button>
-    <nav
-      class="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto sm:flex-1"
-      :aria-label="msg('nav.main')"
-    >
-      <Button v-if="data.loggedIn" href="/projects" variant="ghost">{{
-        msg('nav.projects')
-      }}</Button>
-      <Button v-if="data.isAdmin" href="/settings" variant="ghost">{{
-        msg('title.settings')
-      }}</Button>
-      <Button href="/docs/" variant="ghost">{{ msg('nav.docs') }}</Button>
-    </nav>
-    <Button
-      type="button"
-      :aria-label="themeLabel"
-      @click="emit('toggle-theme')"
-      variant="ghost"
-      content="icon"
-      :icon="themeIcon"
-    >
-    </Button>
-    <DropdownMenu :label="data.languageLabel" compact>
-      <template #trigger><i class="ri-global-line" aria-hidden="true"></i></template>
+  <NavigationLink
+    class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+    href="#main"
+  >
+    <span class="block rounded-md bg-card px-2 py-1">{{ msg('nav.skip') }}</span>
+  </NavigationLink>
+  <WorkspaceShell
+    :mode="mode"
+    :links="links"
+    :nav-label="navLabel"
+    sidebar-storage-key="cc_sidebar_collapsed"
+    :collapse-label="msg('nav.collapseSidebar')"
+    :expand-label="msg('nav.expandSidebar')"
+  >
+    <template #brand>
+      <NavigationLink class="workspace-brand-link" href="/projects">
+        <img
+          class="size-8 shrink-0 rounded-md"
+          :src="brandIcon.src"
+          :srcset="brandIcon.srcset"
+          width="32"
+          height="32"
+          alt=""
+        />
+        <span>{{ msg('app.name') }}</span>
+      </NavigationLink>
+    </template>
+    <template #utilities>
+      <Button v-if="mode === 'docs'" :href="rawDocument" variant="ghost" size="sm">
+        {{ msg('docs.raw') }}
+      </Button>
       <Button
-        v-for="language in data.languages"
-        :key="language.tag"
-        :href="`/language?lang=${language.tag}`"
-        :aria-current="language.tag === data.lang ? 'true' : undefined"
+        :aria-label="themeLabel"
+        @click="emit('toggleTheme')"
         variant="ghost"
-        block
-        align="start"
-        >{{ language.label }}</Button
-      >
-    </DropdownMenu>
-    <template v-if="data.loggedIn && data.me">
+        content="icon"
+        :icon="themeIcon"
+      />
+      <DropdownMenu :label="data.languageLabel" compact>
+        <template #trigger><i class="ri-global-line" aria-hidden="true"></i></template>
+        <Button
+          v-for="language in data.languages"
+          :key="language.tag"
+          :href="`/language?lang=${language.tag}`"
+          :aria-current="language.tag === data.lang ? 'true' : undefined"
+          variant="ghost"
+          block
+          align="start"
+          >{{ language.label }}</Button
+        >
+      </DropdownMenu>
+    </template>
+    <template v-if="data.loggedIn && data.me" #account>
       <DropdownMenu ref="userMenu" :label="identityLabel" compact>
         <template #trigger>
           <div class="user-avatar" role="img" :aria-label="identityLabel">
@@ -134,7 +179,7 @@ async function logout(): Promise<void> {
           </div>
         </template>
         <div class="w-56 max-w-full">
-          <div class="flex flex-col items-center gap-2 p-3 text-center">
+          <div class="flex items-center gap-2 p-2">
             <div class="user-avatar h-10 w-10" role="img" :aria-label="identityLabel">
               <img
                 v-if="showAvatar"
@@ -147,17 +192,20 @@ async function logout(): Promise<void> {
               <span v-else-if="avatarInitial" aria-hidden="true">{{ avatarInitial }}</span>
               <i v-else class="ri-user-line" aria-hidden="true"></i>
             </div>
-            <p class="w-full break-words text-sm font-semibold">{{ data.me.name }}</p>
-            <div class="flex items-center justify-center gap-2">
-              <span class="badge role-badge" :data-role="data.me.role" aria-hidden="true">
-                <i :class="roleIcon" aria-hidden="true"></i>
-              </span>
-              <p class="text-sm text-muted-foreground">{{ roleLabel }}</p>
+            <div class="min-w-0">
+              <p class="break-words text-sm font-semibold">{{ accountName }}</p>
+              <div class="flex items-center gap-1.5">
+                <span class="badge role-badge" :data-role="data.me.role" aria-hidden="true">
+                  <i :class="roleIcon" aria-hidden="true"></i>
+                </span>
+                <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
+              </div>
             </div>
           </div>
-          <div class="border-t border-gray-200 pt-1">
+          <div class="border-t border-divider pt-1">
             <Button
               href="/keys"
+              :aria-current="data.page === 'keys' ? 'page' : undefined"
               :aria-label="msg('title.keys')"
               variant="ghost"
               block
@@ -170,6 +218,7 @@ async function logout(): Promise<void> {
             <Button
               v-if="data.isAdmin"
               href="/users"
+              :aria-current="data.page === 'users' ? 'page' : undefined"
               variant="ghost"
               block
               align="start"
@@ -179,7 +228,7 @@ async function logout(): Promise<void> {
               <span>{{ msg('nav.users') }}</span>
             </Button>
           </div>
-          <div class="mt-1 border-t pt-1">
+          <div class="mt-1 border-t border-divider pt-1">
             <DangerActions
               :actions="accountActions"
               :label="msg('common.more')"
@@ -189,11 +238,7 @@ async function logout(): Promise<void> {
         </div>
       </DropdownMenu>
     </template>
-  </header>
-  <DialogPanel v-if="form.open" :form="form" :msg="msg" />
-  <main v-if="!headerOnly" id="main" class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-    <h1 class="break-words text-xl font-semibold">{{ title }}</h1>
-    <p v-if="subtitle" class="text-sm text-muted-foreground">{{ subtitle }}</p>
     <slot />
-  </main>
+  </WorkspaceShell>
+  <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>
