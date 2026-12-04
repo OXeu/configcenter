@@ -3,12 +3,29 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/OXeu/configcenter/internal/auth"
 	"github.com/OXeu/configcenter/internal/slug"
 	"github.com/OXeu/configcenter/internal/store"
 	"github.com/gin-gonic/gin"
 )
+
+func selectBatchKeys(values []string) []string {
+	keys := []string{}
+	seen := map[string]bool{}
+	for _, value := range values {
+		for segment := range strings.SplitSeq(value, ",") {
+			key := strings.TrimSpace(segment)
+			if key != "" && !seen[key] {
+				keys = append(keys, key)
+				seen[key] = true
+			}
+		}
+	}
+	return keys
+}
 
 func validateBatchKeys(keys []string) error {
 	if len(keys) == 0 || len(keys) > 500 {
@@ -28,9 +45,10 @@ func validateBatchKeys(keys []string) error {
 }
 
 func (s *Server) readItems(c *gin.Context, project store.Project, env store.Environment) {
-	keys, selected := c.Request.URL.Query()["keys"]
+	query := c.Request.URL.Query()
+	values, selected := query["keys"]
 	if !selected {
-		items, err := s.store.ListItems(c.Request.Context(), project.ID, env.ID, c.Query("prefix"))
+		items, err := s.store.ListItems(c.Request.Context(), project.ID, env.ID, query.Get("prefix"))
 		if err != nil {
 			s.fail(c, err)
 			return
@@ -38,10 +56,11 @@ func (s *Server) readItems(c *gin.Context, project store.Project, env store.Envi
 		s.itemsResponse(c, project, env, items)
 		return
 	}
-	if c.Request.URL.Query().Has("prefix") {
+	if slices.ContainsFunc(query["prefix"], func(prefix string) bool { return prefix != "" }) {
 		s.fail(c, fmt.Errorf("%w: keys and prefix cannot be combined", errBadRequest))
 		return
 	}
+	keys := selectBatchKeys(values)
 	if err := validateBatchKeys(keys); err != nil {
 		s.fail(c, err)
 		return
@@ -85,10 +104,6 @@ func (s *Server) apiPutItems(c *gin.Context, project store.Project) {
 			return
 		}
 		keys = append(keys, item.Key)
-		if item.Value == nil {
-			s.fail(c, fmt.Errorf("%w: key %q requires value", errBadRequest, item.Key))
-			return
-		}
 	}
 	if err := validateBatchKeys(keys); err != nil {
 		s.fail(c, err)
@@ -97,10 +112,17 @@ func (s *Server) apiPutItems(c *gin.Context, project store.Project) {
 	identity, _ := auth.FromContext(c.Request.Context())
 	items := make([]store.ItemInput, 0, len(input.Items))
 	for _, item := range input.Items {
-		items = append(items, store.ItemInput{ProjectID: project.ID, EnvironmentID: env.ID, Key: item.Key, Value: *item.Value, Secret: item.Secret, Description: item.Description, UpdatedBy: identity.ActorID()})
+		write := store.ItemInput{
+			ProjectID: project.ID, EnvironmentID: env.ID, Key: item.Key,
+			KeepSecretValue: item.Value == nil, Secret: item.Secret, Description: item.Description, UpdatedBy: identity.ActorID(),
+		}
+		if item.Value != nil {
+			write.Value = *item.Value
+		}
+		items = append(items, write)
 	}
 	if err := s.store.PutItems(c.Request.Context(), items); err != nil {
-		s.fail(c, err)
+		s.fail(c, fmt.Errorf("save configuration batch: %w", err))
 		return
 	}
 	c.Status(http.StatusNoContent)

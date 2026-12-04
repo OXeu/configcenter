@@ -78,7 +78,7 @@ func (s *Server) fail(c *gin.Context, err error) {
 		status = http.StatusConflict
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, slug.ErrInvalid), errors.Is(err, slug.ErrInvalidKey), errors.Is(err, errBadRequest):
+	case errors.Is(err, slug.ErrInvalid), errors.Is(err, slug.ErrInvalidKey), errors.Is(err, store.ErrItemValueRequired), errors.Is(err, errBadRequest):
 		status = http.StatusBadRequest
 	}
 	if status == http.StatusInternalServerError {

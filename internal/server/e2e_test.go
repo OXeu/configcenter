@@ -102,6 +102,16 @@ func newFlows(t *testing.T) *flows {
 	return f
 }
 
+func newAdminSessionFlow(t *testing.T) *flows {
+	t.Helper()
+	s, router, _ := testServer(t, false)
+	admin, err := s.store.UserByEmail(t.Context(), "admin@localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mcpUserSession(t, s, router, admin.ID)
+}
+
 func newTestServer(t *testing.T, cfg config.Config, log *slog.Logger) *Server {
 	t.Helper()
 	st, err := store.OpenDatabase(t.Context(), cfg.DatabaseDriver, cfg.DatabaseDSN, cfg.Bootstrap.AdminEmail, cfg.Bootstrap.AdminName)

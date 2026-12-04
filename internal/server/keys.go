@@ -102,8 +102,11 @@ func (s *Server) keyInput(c *gin.Context) (keyInput, []store.KeyScope, bool) {
 		return in, nil, false
 	}
 	if in.Scopes == nil {
-		s.fail(c, fmt.Errorf("%w: scopes are required", errBadRequest))
-		return in, nil, false
+		if c.Request.Method != http.MethodPost {
+			s.fail(c, fmt.Errorf("%w: scopes are required", errBadRequest))
+			return in, nil, false
+		}
+		in.Scopes = new([]keyScopeJSON{})
 	}
 	scopes, ok := s.parseKeyScopes(c, *in.Scopes)
 	return in, scopes, ok

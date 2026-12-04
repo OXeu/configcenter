@@ -71,9 +71,18 @@ func TestMCPCompleteAPI(t *testing.T) {
 	config := map[string]any{"project": "billing", "environment": "staging", "key": "db/pool", "value": ""}
 	call("set_config", config, http.StatusOK)
 	call("set_configs", map[string]any{"project": "billing", "environment": "staging", "items": []map[string]string{{"key": "db/pool", "value": ""}, {"key": "created.default", "value": "initialized"}}}, http.StatusNoContent)
-	selected := call("list_config", map[string]any{"project": "billing", "environment": "staging", "keys": []string{"created.default", "missing"}}, http.StatusOK)
-	if len(selected["items"].([]any)) != 1 || len(selected["missing_keys"].([]any)) != 1 {
-		t.Fatal("batch MCP read failed", selected)
+	for _, tool := range []string{"list_config", "list_values"} {
+		selected := call(tool, map[string]any{"project": "billing", "environment": "staging", "prefix": "", "keys": []string{"created.default", "missing", "created.default", "missing"}}, http.StatusOK)
+		items, itemsOK := selected["items"].([]any)
+		missing, missingOK := selected["missing_keys"].([]any)
+		if !itemsOK || len(items) != 1 || !missingOK || len(missing) != 1 || missing[0] != "missing" {
+			t.Fatal("batch MCP read failed", selected)
+		}
+	}
+	call("set_config", map[string]any{"project": "billing", "environment": "staging", "key": "private", "value": testSecret, "secret": true}, http.StatusOK)
+	call("set_configs", map[string]any{"project": "billing", "environment": "staging", "items": []map[string]string{{"key": "private", "description": "Updated metadata"}}}, http.StatusNoContent)
+	if got := call("get_config", map[string]any{"project": "billing", "environment": "staging", "key": "private"}, http.StatusOK); got["value"] != "sk-****x123" || got["description"] != "Updated metadata" {
+		t.Fatal("batch MCP metadata update did not preserve the secret")
 	}
 	delete(config, "value")
 	if got := call("get_config", config, http.StatusOK); got["value"] != "" || got["key"] != "db/pool" {
@@ -102,9 +111,24 @@ func TestMCPCompleteAPI(t *testing.T) {
 	proposal = call("propose_config", map[string]any{"project": "billing", "environment": "staging", "key": "db.pool", "action": "delete"}, http.StatusCreated)
 	call("review_proposal", map[string]any{"project": "billing", "id": proposal["id"], "approve": false}, http.StatusOK)
 	call("get_config", config, http.StatusOK)
-	child := call("create_key", scopeBody("child", keyScopeJSON{Project: "billing", Permissions: []store.Permission{store.ConfigRead}}), http.StatusCreated)
+	empty := call("create_key", map[string]any{"name": "no grants"}, http.StatusCreated)
+	emptyKey, keyOK := empty["key"].(map[string]any)
+	if scopes, scopesOK := emptyKey["scopes"].([]any); !keyOK || !scopesOK || len(scopes) != 0 {
+		t.Fatal("MCP key creation did not default to empty scopes")
+	}
+	child := call("create_key", scopeBody("child", keyScopeJSON{Project: "billing", Permissions: slices.Repeat([]store.Permission{store.ConfigRead}, len(store.KeyPermissions())+1)}), http.StatusCreated)
 	childToken, _ := child["token"].(string)
 	childKey, _ := child["key"].(map[string]any)
+	childScopes, scopesOK := childKey["scopes"].([]any)
+	if !scopesOK || len(childScopes) != 1 {
+		t.Fatal("MCP key creation did not return the requested scope")
+	}
+	scope, scopeOK := childScopes[0].(map[string]any)
+	permissions, permissionsOK := scope["permissions"].([]any)
+	if !scopeOK || !permissionsOK || !slices.Equal(permissions, []any{string(store.ConfigRead)}) {
+		t.Fatal("MCP key creation did not deduplicate permissions")
+	}
+	mcpCall(t, router, childToken, "get_config", config, http.StatusOK)
 	call("list_keys", map[string]any{"project": "billing"}, http.StatusOK)
 	update := scopeBody("disabled")
 	update["id"] = childKey["id"]

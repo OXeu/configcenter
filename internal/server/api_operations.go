@@ -62,15 +62,15 @@ func (s *Server) apiOperations() []apiOperation {
 	newKey := argument("new_key", "body", false)
 	newKey.Target = "key"
 	keys := argument("keys", "query", false)
-	keys.Schema = map[string]any{"type": "array", "minItems": 1, "maxItems": 500, "items": map[string]any{"type": "string"}}
+	keys.Schema = map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}, "description": "Select 1 to 500 distinct keys. Duplicate keys are ignored."}
 	batch := typedArgument("items", "array", true)
 	batch.Schema["minItems"], batch.Schema["maxItems"] = 1, 500
 	batch.Schema["items"] = schema(map[string]any{
 		"key":         map[string]any{"type": "string"},
-		"value":       map[string]any{"type": "string"},
+		"value":       map[string]any{"type": "string", "description": "Required unless updating an existing secret and keeping its value."},
 		"description": map[string]any{"type": "string"},
 		"secret":      secret.Schema,
-	}, "key", "value")
+	}, "key")
 	scopes := typedArgument("scopes", "array", true)
 	permissions := make([]string, 0, len(store.KeyPermissions()))
 	for _, permission := range store.KeyPermissions() {
@@ -80,10 +80,12 @@ func (s *Server) apiOperations() []apiOperation {
 	scopes.Schema["items"] = schema(map[string]any{
 		"project": map[string]any{"type": "string", "description": "Project slug, or * for all projects and global operations."},
 		"permissions": map[string]any{
-			"type": "array", "minItems": 1, "maxItems": len(permissions),
+			"type": "array", "minItems": 1,
 			"items": map[string]any{"type": "string", "enum": permissions},
 		},
 	}, "project", "permissions")
+	createScopes := scopes
+	createScopes.Required = false
 	projectPath := "/projects/:project"
 	envs := projectPath + "/environments"
 	items := envs + "/:env/items"
@@ -95,7 +97,7 @@ func (s *Server) apiOperations() []apiOperation {
 		{Name: "get_identity", Description: "Read the current user or API key identity.", Method: http.MethodGet, Path: "/me", Handler: s.apiMe},
 		{Name: "get_key_scopes", Description: "List available projects and scope permissions for API keys.", Method: http.MethodGet, Path: "/key-scopes", Handler: s.apiKeyScopes},
 		{Name: "list_keys", Description: "List API key metadata within your management permissions.", Method: http.MethodGet, Path: "/keys", Permissions: []store.Permission{store.KeysRead}, Handler: s.apiListKeys, Arguments: []mcpArgument{argument("project", "query", false)}},
-		{Name: "create_key", Description: "Create a scoped API key. The token is returned only once; grants cannot exceed your permissions.", Method: http.MethodPost, Path: "/keys", Permissions: []store.Permission{store.KeysWrite}, Handler: s.apiCreateKey, Arguments: []mcpArgument{name, scopes, argument("expires_at", "body", false)}},
+		{Name: "create_key", Description: "Create an API key. Omitted scopes grant no permissions. The token is returned only once; grants cannot exceed your permissions.", Method: http.MethodPost, Path: "/keys", Permissions: []store.Permission{store.KeysWrite}, Handler: s.apiCreateKey, Arguments: []mcpArgument{name, createScopes, argument("expires_at", "body", false)}},
 		{Name: "update_key", Description: "Replace an API key's name and scopes without changing its token. Empty scopes disable access.", Method: http.MethodPatch, Path: "/keys/:id", Permissions: []store.Permission{store.KeysWrite}, Handler: s.apiUpdateKey, Arguments: []mcpArgument{id, name, scopes}},
 		{Name: "delete_key", Description: "Permanently revoke an API key.", Method: http.MethodDelete, Path: "/keys/:id", Permissions: []store.Permission{store.KeysWrite}, Handler: s.apiDeleteKey, Arguments: []mcpArgument{id}},
 		{Name: "rotate_key", Description: "Replace an API key token, immediately invalidating its previous token.", Method: http.MethodPost, Path: "/keys/:id/rotate", Permissions: []store.Permission{store.KeysWrite}, Handler: s.apiRotateKey, Arguments: []mcpArgument{id}},

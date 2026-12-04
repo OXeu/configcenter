@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -191,13 +192,11 @@ func TestKeyDelegationCannotEscalate(t *testing.T) {
 }
 
 func TestScopeValidationExpiryAndEmptyGrants(t *testing.T) {
-	f := newFlows(t)
+	f := newAdminSessionFlow(t)
 	createKeyProject(t, f, "alpha")
 	for _, body := range []map[string]any{
-		{"name": "missing"},
 		scopeBody("invalid", keyScopeJSON{Project: "alpha", Permissions: []store.Permission{"config:admin"}}),
 		scopeBody("invalid", keyScopeJSON{Project: "alpha", Permissions: []store.Permission{}}),
-		scopeBody("invalid", keyScopeJSON{Project: "alpha", Permissions: []store.Permission{store.ConfigRead, store.ConfigRead}}),
 		scopeBody("invalid", keyScopeJSON{Project: "alpha", Permissions: []store.Permission{store.ConfigRead}}, keyScopeJSON{Project: "alpha", Permissions: []store.Permission{store.ConfigWrite}}),
 	} {
 		status, _ := f.do(http.MethodPost, "/api/v1/keys", body)
@@ -218,4 +217,33 @@ func TestScopeValidationExpiryAndEmptyGrants(t *testing.T) {
 		t.Fatal("key creation bypassed CSRF")
 	}
 	f.csrf = saved
+}
+
+func TestCreateKeyDefaultsAndDeduplicatesScopes(t *testing.T) {
+	f := newAdminSessionFlow(t)
+	createKeyProject(t, f, "alpha")
+	empty, _ := issueKey(t, f, "/api/v1/keys", map[string]any{"name": "disabled"})
+	response := keyRequest(t, f.router, empty, http.MethodGet, "/api/v1/me", nil, http.StatusOK)
+	if !strings.Contains(response.Body.String(), `"scopes":[]`) {
+		t.Fatal("omitted scopes did not default to an empty array")
+	}
+	items := "/api/v1/projects/alpha/environments/production/items"
+	keyRequest(t, f.router, empty, http.MethodGet, items, nil, http.StatusForbidden)
+
+	permissions := slices.Repeat([]store.Permission{store.ConfigRead, store.ConfigWrite}, len(store.KeyPermissions()))
+	reader, id := issueKey(t, f, "/api/v1/keys", scopeBody("deduplicated", keyScopeJSON{Project: "alpha", Permissions: permissions}))
+	response = keyRequest(t, f.router, reader, http.MethodGet, "/api/v1/me", nil, http.StatusOK)
+	var identity struct {
+		Key keyJSON `json:"key"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &identity); err != nil {
+		t.Fatal(err)
+	}
+	if len(identity.Key.Scopes) != 1 || !slices.Equal(identity.Key.Scopes[0].Permissions, []store.Permission{store.ConfigRead, store.ConfigWrite}) {
+		t.Fatal("permissions were not deduplicated in input order", identity.Key.Scopes)
+	}
+	keyRequest(t, f.router, reader, http.MethodGet, items, nil, http.StatusOK)
+	if status, _ := f.do(http.MethodPatch, fmt.Sprintf("/api/v1/keys/%d", id), map[string]any{"name": "no scopes"}); status != http.StatusBadRequest {
+		t.Fatal("key update accepted missing scopes", status)
+	}
 }

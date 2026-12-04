@@ -43,16 +43,21 @@ func (s *Server) parseKeyScopes(c *gin.Context, input []keyScopeJSON) ([]store.K
 	scopes := make([]store.KeyScope, 0, len(input))
 	seen := map[string]bool{}
 	for _, scope := range input {
-		if scope.Project == "" || seen[scope.Project] || len(scope.Permissions) == 0 || len(scope.Permissions) > len(store.KeyPermissions()) {
+		if scope.Project == "" || seen[scope.Project] || len(scope.Permissions) == 0 {
 			s.fail(c, fmt.Errorf("%w: scopes need a unique project and at least one permission", errBadRequest))
 			return nil, false
 		}
 		seen[scope.Project] = true
-		for index, permission := range scope.Permissions {
-			if !permission.Valid() || slices.Contains(scope.Permissions[:index], permission) || (permission.GlobalOnly() && scope.Project != "*") {
-				s.fail(c, fmt.Errorf("%w: unknown, duplicate or non-global administrative permission", errBadRequest))
+		permissions := []store.Permission{}
+		for _, permission := range scope.Permissions {
+			if slices.Contains(permissions, permission) {
+				continue
+			}
+			if !permission.Valid() || (permission.GlobalOnly() && scope.Project != "*") {
+				s.fail(c, fmt.Errorf("%w: unknown permission or administrative permission without a global scope", errBadRequest))
 				return nil, false
 			}
+			permissions = append(permissions, permission)
 		}
 		var project store.Project
 		if scope.Project != "*" {
@@ -67,7 +72,7 @@ func (s *Server) parseKeyScopes(c *gin.Context, input []keyScopeJSON) ([]store.K
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cannot grant access to this project"})
 			return nil, false
 		}
-		scopes = append(scopes, store.KeyScope{ProjectID: project.ID, Permissions: scope.Permissions})
+		scopes = append(scopes, store.KeyScope{ProjectID: project.ID, Permissions: permissions})
 	}
 	if id.APIKey != nil && !canManageKey(id, store.APIKey{Scopes: scopes, CreatedBy: id.ActorID()}, store.KeysWrite) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cannot grant scopes beyond this api key"})

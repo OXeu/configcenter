@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -9,15 +10,19 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+// ErrItemValueRequired means the write has no value and the key has no existing secret value to retain.
+var ErrItemValueRequired = errors.New("value is required")
+
 // ItemInput is a configuration write; a nil Secret preserves the existing flag.
 type ItemInput struct {
-	ProjectID     uint
-	EnvironmentID uint
-	Key           string
-	Value         string
-	Description   string
-	UpdatedBy     uint
-	Secret        *bool
+	ProjectID       uint
+	EnvironmentID   uint
+	Key             string
+	Value           string
+	KeepSecretValue bool
+	Description     string
+	UpdatedBy       uint
+	Secret          *bool
 }
 
 // GetItems reads selected keys within one project and environment.
@@ -49,6 +54,16 @@ func (s *Store) PutItems(ctx context.Context, items []ItemInput) error {
 			for _, input := range items {
 				if (input.Secret != nil) != updateSecret {
 					continue
+				}
+				if input.KeepSecretValue {
+					current, err := tx.itemForUpdate(ctx, input.ProjectID, input.EnvironmentID, input.Key)
+					if errors.Is(err, ErrNotFound) || (err == nil && !current.Secret) {
+						return fmt.Errorf("key %q: %w", input.Key, ErrItemValueRequired)
+					}
+					if err != nil {
+						return err
+					}
+					input.Value = current.Value
 				}
 				item := ConfigItem{
 					ProjectID: input.ProjectID, EnvironmentID: input.EnvironmentID,
