@@ -1,118 +1,84 @@
-# HTTP API 接入
+# HTTP API
 
-[文档首页](/docs/) · [Go SDK](/docs/sdk) · [MCP 接口](/docs/mcp) · [Markdown 原文](/docs/api.md)
+## 快速开始
 
-## 批量读写配置
+在项目「账单服务」（slug 为 `billing`）的 `production` 环境添加 `db.pool`。创建一把对此项目有 `config:read` 权限的 API Key，然后在终端执行：
 
-批量读取使用 `GET /api/v1/projects/:project/environments/:env/items?keys=certcenter.server&keys=certcenter.providers`，需要 `config:read`。SDK 路径 `/api/v1/agent/environments/:env/values` 同样接受重复的 `keys` 参数。返回 `items` 数组和 `missing_keys` 数组；不存在的键不会使整个请求失败。不传 `keys` 时仍按原有列表方式读取，可用 `prefix` 筛选；`keys` 与 `prefix` 不能同时使用。
+```sh
+CC_URL=https://config.example.com
+# 先通过调用方的密钥存储设置 CC_KEY，值为完整的 cc_… token
+curl -fsS -H "Authorization: Bearer $CC_KEY" \
+  "$CC_URL/api/v1/projects/billing/environments/production/items/db.pool"
+```
 
-批量写入使用 `PUT /api/v1/projects/:project/environments/:env/items`，只需要对应项目的 `config:write`。请求示例：
+成功返回 HTTP 200：
 
 ```json
 {
-  "items": [
-    { "key": "feature.enabled", "value": "false" },
-    { "key": "db.pool", "value": "10", "description": "连接池大小" }
-  ]
+  "key": "db.pool",
+  "value": "20",
+  "secret": false,
+  "masked": false,
+  "description": "数据库连接池大小",
+  "updated_at": "2026-01-01T00:00:00Z"
 }
 ```
 
-每批接受 1–500 个不重复的键，写入请求体上限为 1 MiB。值必须是字符串，允许空字符串；省略 description 时按空字符串保存。全部验证通过后，在一个事务中创建或更新所有项，任何失败都会回滚整批。成功返回 `204`，不返回配置值。项目和环境须预先存在。原有单项 GET、PUT 和 DELETE 接口保持兼容。
+`CC_URL` 是部署地址，不带尾部斜杠。把示例中的域名、项目和环境换成你的实际值。
 
-MCP 的 `list_config` 和 `list_values` 接受 `keys` 字符串数组，`set_configs` 接受上述 `items` 数组。SDK 提供 `ReadMany` 和 `PutMany`；`EnsureDefaults` 先批量读，再批量写入缺失项，不使用独立初始化 API。远端首次初始化应由一个实例完成，读写之间不提供跨请求并发保护。
+## 认证与权限
 
-普通配置读取（批量与列表接口）返回基于响应正文的 `ETag` 和 `Cache-Control: no-cache`。请求带上匹配的 `If-None-Match` 时返回 `304 Not Modified` 且没有响应正文，客户端可以只延长缓存有效期；值、掩码或元数据任一变化都会改变校验值。特权明文读取不适用：它始终返回 `Cache-Control: no-store` 和完整正文。
+| 方式       | 请求头                                               | 适用范围                             |
+| ---------- | ---------------------------------------------------- | ------------------------------------ |
+| API Key    | `Authorization: Bearer cc_…`                         | 所有 REST 接口，按 Key 的 scope 授权 |
+| 浏览器会话 | 会话 Cookie，写入和 POST 明文读取另带 `X-CSRF-Token` | 管理接口，按账号角色和项目归属授权   |
 
-## 密钥字段与读取权限
+发送 JSON 请求体时带上 `Content-Type: application/json`。显式提供 `Authorization` 时，服务按该凭据认证。MCP OAuth 访问令牌只用于 `/mcp`。
 
-创建或编辑配置时可设置 `secret: true`。未传 `secret` 的单项和批量写入保留已有标记；新增字段默认不是密钥。取消标记需要 `config:read-secrets`，MCP 不允许取消。单项更新已有密钥时可省略 `value` 以保留原值并修改键名或描述；不要把掩码作为新值提交。批量写入仍要求每项提供 `value`。
+路径里的 `:project` 和 `:env` 分别是项目和环境的 slug，如 `billing` 和 `production`；`name` 是界面上的展示名称。slug 长 1–63 字符，以小写字母或数字开头，后续可用小写字母、数字和连字符。
 
-读取权限分为两个独立 scope：
+每个 scope 由一个 `project` 和一组 `permissions` 组成，覆盖该项目的所有环境。管理员可用 `"*"` 授权所有项目，包括未来创建的项目。不同操作分别授权，例如只授予 `config:write` 的 Key 可以写配置，但读取还需要 `config:read`。
 
-| scope                 | 行为                         |
-| --------------------- | ---------------------------- |
-| `config:read`         | 普通读取，密钥始终返回掩码   |
-| `config:read-secrets` | 允许通过专用接口读取密钥明文 |
-
-所有普通管理 API、SDK 读取接口和 MCP 工具都返回 `secret`、`masked` 标记，密钥的 `value` 为掩码，例如 `sk-****x123`。超过 8 个字符的值只保留前 3、后 4 个字符；8 个字符以内（包括空值）统一为 `****`。即使凭据同时拥有特权 scope，普通接口仍只返回掩码。写入响应、提案列表及审核响应遵循同一规则。字段改为密钥后，已有提案也会持续受保护，字段重命名或删除不会公开历史提案值。
-
-明文只通过以下显式授权接口返回，响应使用 `Cache-Control: no-store`：
-
-| 方法 | 路径                                                            | 权限                                                                 |
-| ---- | --------------------------------------------------------------- | -------------------------------------------------------------------- |
-| POST | `/api/v1/projects/:project/environments/:env/items/:key/reveal` | `config:read-secrets`                                                |
-| POST | `/api/v1/projects/:project/proposals/:id/reveal`                | `config:read-secrets` 和 `proposals:read`                            |
-| GET  | `/api/v1/agent/environments/:env/values/reveal`                 | `config:read-secrets`；支持 `project`、`prefix` 或重复的 `keys` 参数 |
-
-这些接口不提供 MCP 工具；MCP 即使持有特权 scope 也不能调用。浏览器用户仍按项目所有权和角色授权，点击「查看」后才发送带 CSRF 的明文请求；隐藏、刷新或切换页面后清除已查看的值。编辑弹窗可以保留原密钥、授权查看，或直接输入替代值。服务端不会通过普通页面数据预加载明文。
-
-## 认证与 scope
-
-请求携带 `Authorization: Bearer cc_…`。所有 API Key 使用 scope 权限模型。旧的 `ApiKey` 鉴权 scheme 不再接受，已有 Key 的值无需更换。MCP 的 OAuth 访问令牌仅用于 `/mcp`，不能直接调用这里的 REST API。
-
-每把 Key 的 `scopes` 是一组“项目范围 + 操作权限”。同一把 Key 可以只读取项目 A，同时写入项目 B；`project: "*"` 表示所有项目（包括以后创建的项目）。权限需要逐项授权，写入不自动包含读取或删除。
-
-```json
-{
-  "name": "billing-worker",
-  "scopes": [
-    { "project": "billing", "permissions": ["config:read"] },
-    { "project": "shipping", "permissions": ["config:write"] }
-  ]
-}
-```
-
-这里的 project 使用 slug，不是展示名称。每个项目只能出现一次，每项 scope 必须有至少一项权限；未知或重复权限会被拒绝。`scopes: []` 可以保存一把没有访问权限的 Key，省略 `scopes` 则返回 HTTP 400。
-
-浏览器登录后，在账户菜单的「密钥」页面 `/keys` 创建、编辑、轮换或吊销 Key。普通用户可管理自己创建的 Key，授权范围限于自己拥有的项目；管理员可管理所有 Key，并选择所有项目。编辑 scope 保留原 token，后续请求立即使用新权限。所有 scope 覆盖目标项目的全部环境。
-
-## 可配置权限
-
-| 权限                  | 允许的操作                                                   |
-| --------------------- | ------------------------------------------------------------ |
-| `projects:read`       | 列出授权范围内的项目、读取项目元数据                         |
-| `projects:write`      | 修改项目名称和描述；范围为 `*` 时可创建项目                  |
-| `projects:delete`     | 删除项目及其环境、配置和提案                                 |
-| `environments:read`   | 读取环境列表                                                 |
-| `environments:write`  | 创建 / 编辑环境                                              |
-| `environments:delete` | 删除环境及其配置                                             |
-| `config:read`         | 读取配置列表或单个配置项，密钥返回掩码                       |
-| `config:read-secrets` | 通过专用授权接口读取配置明文                                 |
-| `config:write`        | 创建、更新或重命名配置                                       |
-| `config:delete`       | 删除配置                                                     |
-| `proposals:read`      | 列出变更提案                                                 |
-| `proposals:write`     | 提交变更提案                                                 |
-| `proposals:review`    | 批准或拒绝提案；批准会应用提案中的配置写入或删除             |
-| `keys:read`           | 列出授权范围内、权限未超出当前 Key 的 API Key 元数据         |
-| `keys:write`          | 创建、编辑、轮换或吊销授权范围内的 API Key，不能超出自身权限 |
-
-父资源删除会级联删除内容，因此 `projects:delete`、`environments:delete` 也包含对应的配置清理能力。`keys:write` 不能用于提权：调用方必须对目标 Key 的每项项目范围都拥有 `keys:write`，且目标 Key 的全部权限必须是调用方权限的子集；创建或修改后的 scope 也要满足这个约束。只有 `keys:read` 不会返回完整 token。
-
-用户管理和系统设置 scope 只能配置在 `project: "*"`，指定具体项目会返回 HTTP 400。普通用户不能授予这些权限。
-
-| 权限             | 允许的操作                               |
-| ---------------- | ---------------------------------------- |
-| `users:read`     | 列出用户                                 |
-| `users:write`    | 修改用户角色                             |
-| `users:delete`   | 删除用户及其会话和 Key，将项目转交调用者 |
-| `settings:read`  | 读取系统设置                             |
-| `settings:write` | 修改系统设置                             |
+| 权限                                                             | 能做什么                                                  |
+| ---------------------------------------------------------------- | --------------------------------------------------------- |
+| `projects:read`、`projects:write`、`projects:delete`             | 列出项目、更新项目、删除项目；创建项目需要 `*` 上的写权限 |
+| `environments:read`、`environments:write`、`environments:delete` | 列出环境、创建或更新环境、删除环境                        |
+| `config:read`、`config:read-secrets`                             | 普通读取、通过专用接口读明文                              |
+| `config:write`、`config:delete`                                  | 新增或更新配置、删除配置                                  |
+| `proposals:read`、`proposals:write`、`proposals:review`          | 列表、提交、审核提案                                      |
+| `keys:read`、`keys:write`                                        | 列出 Key、创建或管理 Key                                  |
+| `users:read`、`users:write`、`users:delete`                      | 列出用户、改角色、删除用户；仅限 `*`                      |
+| `settings:read`、`settings:write`                                | 读取和修改系统设置；仅限 `*`                              |
 
 ## 读取配置
 
-以下命令假设调用环境已安全提供 `CC_URL`（无尾部斜杠）和 `CC_KEY`（完整 token）。这些是调用方变量，不是服务端配置项。
+| 方法和路径                                                   | 所需权限                               | 用途                                                        |
+| ------------------------------------------------------------ | -------------------------------------- | ----------------------------------------------------------- |
+| `GET /api/v1/projects/:project/environments/:env/items/:key` | `config:read`                          | 读取单项；键名含 `/` 时将它编码为 `%2F`                     |
+| `GET /api/v1/projects/:project/environments/:env/items`      | `config:read`                          | 读取项目环境中的配置                                        |
+| `GET /api/v1/agent/environments/:env/values`                 | `config:read`                          | 用 API Key 读取配置，支持 `project` 查询参数                |
+| `GET /api/v1/agent/project`                                  | `projects:read` 和 `environments:read` | 用 API Key 发现项目与环境，返回 `project` 和 `environments` |
 
-只授权一个具体项目的 Key 可省略项目参数；多项目 Key 或包含 `*` 的 Key 必须用 `?project=billing` 指定项目，否则返回 HTTP 400。
+Agent 接口的 `project` 传项目 slug。Key 只绑定一个具体项目时可以省略；绑定多个项目或带 `*` 时必须显式指定。
+
+### 按前缀或按键读取
+
+| 查询参数 | 示例                                                          | 行为                                               |
+| -------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| 无       | `/items`                                                      | 返回该环境全部配置                                 |
+| `prefix` | `?prefix=db.`                                                 | 返回键名以该字符串开头的配置；空前缀等同于不筛选   |
+| `keys`   | `?keys=db.pool&keys=db.timeout` 或 `?keys=db.pool,db.timeout` | 返回指定的配置，并在 `missing_keys` 列出未找到的键 |
+
+两种 `keys` 写法可以混用。服务按逗号拆分，去掉两端空白与空段，再按首次出现的顺序去重。去重后须有 1–500 个键；可以同时传空的 `prefix=`，给定非空前缀则返回 400。普通列表和 Agent 明文批量读取使用相同的筛选规则。
 
 ```sh
-curl --fail-with-body --silent --show-error --get \
-  -H "Authorization: Bearer $CC_KEY" \
+curl -fsS -G -H "Authorization: Bearer $CC_KEY" \
   --data-urlencode 'project=billing' \
-  --data-urlencode 'prefix=db.' \
+  --data-urlencode 'keys=db.pool, db.timeout, db.pool' \
   "$CC_URL/api/v1/agent/environments/production/values"
 ```
 
-此请求需要 billing 项目的 `config:read`。响应示例：
+如果只配置了 `db.pool`，响应如下：
 
 ```json
 {
@@ -122,64 +88,123 @@ curl --fail-with-body --silent --show-error --get \
     {
       "key": "db.pool",
       "value": "20",
+      "secret": false,
+      "masked": false,
       "description": "数据库连接池大小",
       "updated_at": "2026-01-01T00:00:00Z"
     }
-  ]
+  ],
+  "missing_keys": ["db.timeout"]
 }
 ```
 
-`value` 始终是字符串，数字、布尔值或 JSON 由调用方解析。无匹配项时 `items` 为空数组。此接口没有分页或推送订阅，调用方可定时刷新。
+`items` 按键名排序，无匹配时为 `[]`。只有按键读取时才有 `missing_keys`，全部找到时为 `[]`。普通列表响应带 `ETag` 和 `Cache-Control: no-cache`；下次传入匹配的 `If-None-Match` 可收到无正文的 304。
 
-`GET /api/v1/agent/project?project=billing` 返回 `project` 和 `environments`，需要同时拥有 `projects:read` 与 `environments:read`。环境 slug 和配置键作为路径段时需 URL 编码，项目和 prefix 查询参数也需要编码。
+## 写入配置与批量更新
 
-## 项目管理 API
+下表中的 `/items` 指 `/api/v1/projects/:project/environments/:env/items`。项目和环境须已存在。
 
-浏览器会话和 API Key 共用以下接口。浏览器修改请求需要 `X-CSRF-Token` 和项目管理权限；使用 API Key 时不需要 Cookie 或 CSRF Token。显式提供 Authorization 后不会回退到浏览器会话。
+| 方法和路径           | 所需权限        | 成功响应                |
+| -------------------- | --------------- | ----------------------- |
+| `PUT /items/:key`    | `config:write`  | 200，返回更新后的配置项 |
+| `PUT /items`         | `config:write`  | 204，无正文             |
+| `DELETE /items/:key` | `config:delete` | 204，无正文             |
 
-| 方法   | 路径                                                     | scope / 请求体                                                                                                |
-| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/projects`                                       | `projects:read`；只返回 scope 允许读取的项目                                                                  |
-| POST   | `/api/v1/projects`                                       | `*` 范围的 `projects:write`；`slug`、`name`、可选 `description`                                               |
-| PATCH  | `/api/v1/projects/:project`                              | `projects:write`；`name`、`description`                                                                       |
-| DELETE | `/api/v1/projects/:project`                              | `projects:delete`                                                                                             |
-| GET    | `/api/v1/projects/:project/environments`                 | `environments:read`                                                                                           |
-| POST   | `/api/v1/projects/:project/environments`                 | `environments:write`；`slug`、`name`                                                                          |
-| PATCH  | `/api/v1/projects/:project/environments/:env`            | `environments:write`；`slug`、`name` 必填；修改标识会使旧连接失效                                             |
-| POST   | `/api/v1/projects/:project/environments/:env/primary`    | `environments:write`；设置项目主环境                                                                          |
-| DELETE | `/api/v1/projects/:project/environments/:env`            | `environments:delete`                                                                                         |
-| GET    | `/api/v1/projects/:project/environments/:env/items`      | `config:read`；可选 `?prefix=`                                                                                |
-| GET    | `/api/v1/projects/:project/environments/:env/items/:key` | `config:read`；读取单个配置项                                                                                 |
-| PUT    | `/api/v1/projects/:project/environments/:env/items/:key` | `config:write`；`value` 必填字符串，可选 `description`、`key`（重命名）                                       |
-| DELETE | `/api/v1/projects/:project/environments/:env/items/:key` | `config:delete`                                                                                               |
-| GET    | `/api/v1/projects/:project/proposals`                    | `proposals:read`；可选 `?status=pending`                                                                      |
-| POST   | `/api/v1/projects/:project/proposals`                    | `proposals:write`；`environment`、`key`、`action`（`set` / `delete`）、`value`（`set` 时必填）、可选 `reason` |
-| POST   | `/api/v1/projects/:project/proposals/:id/review`         | `proposals:review`；`approve` 布尔值                                                                          |
+| 字段          | 要求和默认值                                                                  |
+| ------------- | ----------------------------------------------------------------------------- |
+| `key`         | 批量提交时每项必填；单项 PUT 在路径中给出原键，可在正文传 `key` 重命名        |
+| `value`       | 字符串，允许 `""`；创建新项和更新普通项时必填，更新已有密钥时可省略以保留原值 |
+| `description` | 可选字符串，省略时保存为空字符串                                              |
+| `secret`      | 可选布尔值，已有项默认保留标记，新项默认 `false`                              |
 
-创建项目会自动创建 `production` 环境，所有者及操作归属记录为 Key 的创建者。删除项目会移除 Key 对该项目的 scope，保留其他项目的授权；最后一项 scope 移除后，该 Key 没有访问权限。重新创建相同 slug 的项目不会恢复旧的项目授权；`*` 范围仍覆盖新项目。
+键名长 1–191 字符，以字母或数字开头，可用英文字母、数字和 `._:/-`。数字、布尔值和 JSON 配置也要写成字符串，例如 `"20"`、`"false"` 或 `"{\"enabled\":true}"`。
+
+下例将连接池改为 20，同时更新已有密钥 `webhook.token` 的描述：
 
 ```sh
-curl --fail-with-body --silent --show-error \
+curl -fsS -X PUT "$CC_URL/api/v1/projects/billing/environments/production/items" \
   -H "Authorization: Bearer $CC_KEY" \
   -H 'Content-Type: application/json' \
-  -X PUT "$CC_URL/api/v1/projects/shipping/environments/production/items/db.pool" \
-  --data '{"value":"20","description":"数据库连接池大小"}'
+  --data '{
+    "items": [
+      {"key":"db.pool","value":"20","description":"数据库连接池大小"},
+      {"key":"webhook.token","description":"账单回调凭据"}
+    ]
+  }'
 ```
+
+`items` 必填，每批 1–500 项，键名不能重复，请求体最大 1 MiB。整批在一个事务中写入；例如 `webhook.token` 尚未创建且缺少 `value`，两项都不会写入。只改已有密钥的描述时，省略 `value` 即可，无需读取密钥明文。
+
+### 项目与环境管理
+
+下表路径均以 `/api/v1` 开头。
+
+| 方法和路径                                          | 所需权限                | 参数                                               |
+| --------------------------------------------------- | ----------------------- | -------------------------------------------------- |
+| `GET /projects`                                     | `projects:read`         | 返回可读项目                                       |
+| `POST /projects`                                    | `*` 的 `projects:write` | 必填 `slug`、`name`；可选 `description`，默认为空  |
+| `PATCH /projects/:project`                          | `projects:write`        | 更新 `name` 和 `description`                       |
+| `DELETE /projects/:project`                         | `projects:delete`       | 删除项目、环境、配置及提案，并清除该项目的范围授权 |
+| `GET /projects/:project/environments`               | `environments:read`     | 环境的 `is_primary` 表示是否为主环境               |
+| `POST /projects/:project/environments`              | `environments:write`    | 传入 `slug`、`name`                                |
+| `PATCH /projects/:project/environments/:env`        | `environments:write`    | 必填新 `slug` 和 `name`                            |
+| `POST /projects/:project/environments/:env/primary` | `environments:write`    | 设置主环境，无需正文                               |
+| `DELETE /projects/:project/environments/:env`       | `environments:delete`   | 删除环境及其配置和提案                             |
+
+创建项目时自动创建主环境 `production`。主环境决定管理页面默认打开哪个环境；API 和 SDK 使用显式指定的环境。修改环境 slug 后调用方要改用新地址；删除主环境前要先切换主环境。系统项目的 `production` 环境不能删除或改 slug。
+
+## 密钥与明文读取
+
+设置 `secret: true` 可保护配置值。普通读取、写入响应和提案响应会返回 `secret: true`、`masked: true`，以及类似 `sk-****x123` 的掩码。八个字符以内一律显示 `****`。通过 REST 传入 `secret: false` 需要额外的 `config:read-secrets`。
+
+| 方法和路径                                                           | 所需权限                                  | 返回                                         |
+| -------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------- |
+| `POST /api/v1/projects/:project/environments/:env/items/:key/reveal` | `config:read-secrets`                     | 单个配置项，`value` 为明文                   |
+| `GET /api/v1/agent/environments/:env/values/reveal`                  | `config:read-secrets`                     | 配置列表，接受 `project`、`prefix` 或 `keys` |
+| `POST /api/v1/projects/:project/proposals/:id/reveal`                | `config:read-secrets` 和 `proposals:read` | `{"value":"…"}`；删除提案的值为 `null`       |
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $CC_KEY" \
+  "$CC_URL/api/v1/projects/billing/environments/production/items/webhook.token/reveal"
+```
+
+这些响应带 `Cache-Control: no-store`；配置项仍标记 `secret: true`，但 `masked` 为 `false`。明文接口仅通过 REST 提供，MCP 始终返回掩码。提交更新时请填写新值或省略 `value`，避免把掩码写进配置。
+
+## 变更提案
+
+需要审核再生效时，提交提案。下表的 `/proposals` 指 `/api/v1/projects/:project/proposals`。
+
+| 方法和路径                   | 所需权限           | 请求与响应                                                       |
+| ---------------------------- | ------------------ | ---------------------------------------------------------------- |
+| `GET /proposals`             | `proposals:read`   | 可选 `status=pending`、`applied` 或 `rejected`；默认返回所有状态 |
+| `POST /proposals`            | `proposals:write`  | 必填 `environment`、`key`、`action`；返回 201 和新提案           |
+| `POST /proposals/:id/review` | `proposals:review` | 必填布尔值 `approve`；返回 200 和更新后的 `proposal`             |
+
+提交示例为 `{"environment":"production","key":"db.pool","action":"set","value":"30","reason":"应对高峰流量"}`。`action` 为 `set` 时需要字符串 `value`，为 `delete` 时可省略。`reason` 默认空字符串，`secret` 可选且会继承已有配置的保护。
+
+新提案状态为 `pending`。审核发送 `{"approve":true}` 立即应用变更，发送 `{"approve":false}` 则拒绝提案。
 
 ## API Key 管理
 
-| 方法   | 路径                      | 行为                                                                                                  |
-| ------ | ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/keys`            | 列表；可选 `?project=billing` 过滤项目，包括覆盖该项目的 `*` scope                                    |
-| POST   | `/api/v1/keys`            | 创建；`name`、`scopes` 必填，可选 RFC 3339 格式的 `expires_at`                                        |
-| PATCH  | `/api/v1/keys/:id`        | 使用 `name` 和 `scopes` 替换名称及权限；不会返回或替换 token                                          |
-| POST   | `/api/v1/keys/:id/rotate` | 轮换凭据；scope 和过期时间保持不变                                                                    |
-| DELETE | `/api/v1/keys/:id`        | 吊销                                                                                                  |
-| GET    | `/api/v1/key-scopes`      | 返回当前身份可选的 `projects`、`permissions`、`global_permissions`（仅限全局的权限）和 `all_projects` |
+| 方法和路径                     | 所需权限     | 参数与结果                                                             |
+| ------------------------------ | ------------ | ---------------------------------------------------------------------- |
+| `POST /api/v1/keys`            | `keys:write` | 必填 `name`；可选 `scopes` 和 `expires_at`；返回 201 和 `key`、`token` |
+| `GET /api/v1/keys`             | `keys:read`  | 可用 `?project=billing` 筛选；返回 `{"keys":[…]}`                      |
+| `PATCH /api/v1/keys/:id`       | `keys:write` | 必填 `name` 和 `scopes`；返回 `key`，保留原 token                      |
+| `POST /api/v1/keys/:id/rotate` | `keys:write` | 无需正文；返回新 `token`，旧 token 立即失效                            |
+| `DELETE /api/v1/keys/:id`      | `keys:write` | 吊销，返回 204                                                         |
+| `GET /api/v1/key-scopes`       | 已认证       | 返回可见项目、权限列表和是否可授权全部项目                             |
 
-API Key 查询 scope 选项时，`projects` 只包含具有 `projects:read` 的项目；实际授权仍需满足 `keys:write` 和权限子集约束。
+`name` 去掉首尾空白后须为 1–128 字节。`expires_at` 采用 RFC 3339，省略表示不过期。创建时省略 `scopes` 等同于 `[]`，该 Key 可查询自己的身份，但没有项目或管理权限。
 
-创建成功返回 HTTP 201：
+`scopes` 最多 100 项，每个项目只能出现一次。每项需要项目 slug 或 `"*"`，以及至少一项有效权限；同一 scope 内重复的权限会合并。API Key 调用方必须具有目标范围的 `keys:write`，并且只能授予自己已有的权限。浏览器里的普通用户可管理自己创建的 Key，并为自己拥有的项目授权。
+
+```sh
+curl -fsS "$CC_URL/api/v1/keys" \
+  -H "Authorization: Bearer $CC_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"name":"billing-worker","scopes":[{"project":"billing","permissions":["config:read"]}]}'
+```
 
 ```json
 {
@@ -192,31 +217,39 @@ API Key 查询 scope 选项时，`projects` 只包含具有 `projects:read` 的�
     "last_used_at": null,
     "expires_at": null
   },
-  "token": "cc_REPLACE_WITH_THE_ISSUED_TOKEN"
+  "token": "cc_REPLACE_WITH_ISSUED_TOKEN"
 }
 ```
 
-列表返回 `{"keys":[...]}`；编辑返回 `{"key":{...}}`；轮换返回 `{"token":"cc_..."}`。完整 token 只在创建和轮换时显示，服务端仅保存摘要，列表和编辑响应不返回 token 或摘要。旧 token 在轮换或吊销后失效。并发修改导致授权检查过期时返回 HTTP 409，需要重新读取后重试。
+完整 token 只在创建和轮换时返回。应用应保存 `token` 字段的值；列表里的 `prefix` 仅供识别。若要先创建一把无权限的 Key，请发送 `{"name":"billing-worker"}`。
 
-浏览器普通用户的列表只包含自己创建的 Key；管理员可查看所有 Key。API Key 调用列表需要 `keys:read`，返回结果也会按目标 Key 的项目和权限过滤。删除用户账号会撤销该用户创建的全部 Key。
+### 身份、用户与系统设置
 
-## 身份、用户与系统设置
+下表路径均以 `/api/v1` 开头。
 
-这些接口接受 API Key 或浏览器会话。浏览器用户管理和系统设置要求管理员身份，修改请求需要 CSRF Token。
+| 方法和路径          | 所需权限                | 请求与响应                                                                 |
+| ------------------- | ----------------------- | -------------------------------------------------------------------------- |
+| `GET /me`           | 已认证                  | Key 调用返回 `key`；会话调用返回用户信息和 `csrf`                          |
+| `GET /users`        | `*` 的 `users:read`     | 列出用户                                                                   |
+| `PATCH /users/:id`  | `*` 的 `users:write`    | 必填 `role`，取 `user` 或 `admin`                                          |
+| `DELETE /users/:id` | `*` 的 `users:delete`   | 撤销该用户的会话和 Key，把项目转交调用者                                   |
+| `GET /settings`     | `*` 的 `settings:read`  | 返回设置，例如 `{"settings":[{"key":"allow_registration","value":false}]}` |
+| `PUT /settings`     | `*` 的 `settings:write` | 必填布尔值 `allow_registration`；返回 204                                  |
 
-| 方法   | 路径                | 权限 / 请求体                                                  |
-| ------ | ------------------- | -------------------------------------------------------------- |
-| GET    | `/api/v1/me`        | 已认证；浏览器返回用户信息和 `csrf`，API Key 返回 `key` 元数据 |
-| GET    | `/api/v1/users`     | `*` 的 `users:read`                                            |
-| PATCH  | `/api/v1/users/:id` | `*` 的 `users:write`；`role` 为 `user` 或 `admin`              |
-| DELETE | `/api/v1/users/:id` | `*` 的 `users:delete`                                          |
-| GET    | `/api/v1/settings`  | `*` 的 `settings:read`                                         |
-| PUT    | `/api/v1/settings`  | `*` 的 `settings:write`；`allow_registration` 必填布尔值       |
+## 常见状态码
 
-不能删除调用者自己的账号，也不能将自己从管理员降级。Key 调用以 Key 的创建者作为操作账号。设置读取响应为 `{"settings":[{"key":"allow_registration","value":false}]}`，保存成功返回 HTTP 204。
+| 状态码 | 含义                                                         |
+| ------ | ------------------------------------------------------------ |
+| 200    | 读取或更新成功，有 JSON 正文                                 |
+| 201    | 创建成功，有 JSON 正文                                       |
+| 204    | 操作成功，无正文                                             |
+| 304    | 条件读取命中 ETag，无正文                                    |
+| 400    | 请求有误，例如 JSON 无效、必填字段缺失或筛选参数冲突         |
+| 401    | 凭据缺失、无效、过期或已撤销                                 |
+| 403    | 凭据有效，但权限、项目范围或 CSRF 校验不通过                 |
+| 404    | 项目、环境或单项不存在；批量读取通过 `missing_keys` 报告缺项 |
+| 409    | 资源冲突，例如标识重复或 Key 被并发修改                      |
+| 422    | 触发保护规则，例如试图删除项目的主环境                       |
+| 500    | 服务内部错误                                                 |
 
-以上全部 API 都可通过统一 [MCP 接口](/docs/mcp) 调用，权限和业务行为保持一致。
-
-环境管理支持修改显示名称和连接标识。修改标识后，旧标识立即失效，配置及提案仍归属原环境。删除环境会同时删除其配置和提案；删除主环境前需先指定另一个主环境，系统项目的 `production` 环境不能修改标识或删除。浏览器中的改名和删除均需通过「更多」菜单确认。
-
-环境列表的 `is_primary` 表示项目主环境，打开项目时默认进入该环境。新项目的主环境为 `production`；已有项目升级时优先选择 `production`，不存在时选择最早创建的环境。选择以环境 ID 保存，改名和新增环境不会改变主环境。该设置只影响默认打开的页面，不改变 SDK 或 API 显式指定的环境。
+多数错误返回 JSON，例如 `{"error":"insufficient api key scope"}`。先检查状态码，再读取 `error` 定位原因。
