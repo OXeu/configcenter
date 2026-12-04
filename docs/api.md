@@ -5,7 +5,7 @@
 在项目「账单服务」（slug 为 `billing`）的 `production` 环境添加 `db.pool`。创建一把对此项目有 `config:read` 权限的 API Key，然后在终端执行：
 
 ```sh
-CC_URL=https://config.example.com
+CC_URL='https://config.example.com'
 # 先通过调用方的密钥存储设置 CC_KEY，值为完整的 cc_… token
 curl -fsS -H "Authorization: Bearer $CC_KEY" \
   "$CC_URL/api/v1/projects/billing/environments/production/items/db.pool"
@@ -24,7 +24,7 @@ curl -fsS -H "Authorization: Bearer $CC_KEY" \
 }
 ```
 
-`CC_URL` 是部署地址，不带尾部斜杠。把示例中的域名、项目和环境换成你的实际值。
+如果项目或环境与示例不同，请在请求路径中使用对应的 slug。
 
 ## 认证与权限
 

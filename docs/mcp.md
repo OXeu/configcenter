@@ -2,7 +2,7 @@
 
 ## 连接服务
 
-MCP 地址为 `https://config.example.com/mcp`。把域名换成你的部署地址，选择一种认证方式：
+连接 `https://config.example.com/mcp` 时，可使用以下任一认证方式。
 
 | 凭据               | HTTP 请求头                            | 权限来源                     |
 | ------------------ | -------------------------------------- | ---------------------------- |
@@ -13,9 +13,10 @@ MCP 地址为 `https://config.example.com/mcp`。把域名换成你的部署地�
 
 ### 用 curl 初始化
 
-将 `CC_URL` 设为服务根地址（无尾部斜杠），从密钥存储提供 `CC_KEY`。也可将 Bearer 凭据替换为 MCP OAuth 访问令牌。
+从密钥存储提供 `CC_KEY`，也可使用 MCP OAuth 访问令牌作为 Bearer 凭据。
 
 ```sh
+CC_URL='https://config.example.com'
 curl -fsS "$CC_URL/mcp" \
   -H "Authorization: Bearer $CC_KEY" \
   -H 'Content-Type: application/json' \
@@ -149,7 +150,7 @@ MCP 始终返回密钥掩码，可传 `secret: true` 增加保护。省略 `secr
 
 ## 使用 OAuth 登录
 
-部署端配置 `CC_OAUTH_ISSUER`、`CC_OAUTH_CLIENT_ID` 和 `CC_OAUTH_CLIENT_SECRET` 后会启用 MCP OAuth。上游登录回调地址是 `CC_PUBLIC_URL/oauth/callback`。客户端在 `/mcp` 上选择 OAuth，用户登录后确认客户端、回调地址和权限。
+部署端配置 `CC_OAUTH_ISSUER`、`CC_OAUTH_CLIENT_ID` 和 `CC_OAUTH_CLIENT_SECRET` 后会启用 MCP OAuth。上游登录的默认回调地址是 `https://config.example.com/oauth/callback`，可通过 `CC_OAUTH_REDIRECT_URL` 覆盖。客户端在 `/mcp` 上选择 OAuth，用户登录后确认客户端、回调地址和权限。
 
 | 端点                                            | 用途                                                      |
 | ----------------------------------------------- | --------------------------------------------------------- |
@@ -160,7 +161,7 @@ MCP 始终返回密钥掩码，可传 `secret: true` 增加保护。省略 `secr
 | `POST /oauth/token`                             | 用表单兑换授权码或刷新令牌                                |
 | `POST /oauth/revoke`                            | 用表单提交 `client_id` 与 `token`，撤销整组授权           |
 
-授权请求包含 `client_id`、已注册的 `redirect_uri`、`response_type=code`、`scope=mcp`、`resource=CC_PUBLIC_URL/mcp` 和 PKCE 参数 `code_challenge`、`code_challenge_method=S256`。客户端应生成并检查 `state`。授权码兑换需发送同一回调地址、`code_verifier` 和 `resource`，无需客户端密钥。
+授权请求包含 `client_id`、已注册的 `redirect_uri`、`response_type=code`、`scope=mcp`、`resource=https://config.example.com/mcp` 和 PKCE 参数 `code_challenge`、`code_challenge_method=S256`。客户端应生成并检查 `state`。授权码兑换需发送同一回调地址、`code_verifier` 和 `resource`，无需客户端密钥。
 
 访问令牌最长有效 1 小时，仅用于 `/mcp`。声明 `refresh_token` grant 的客户端可串行刷新并保存新令牌对；重复兑换授权码或重用旧刷新令牌会撤销该授权。需要限制到具体项目或操作时，请使用 API Key。
 

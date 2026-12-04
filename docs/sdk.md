@@ -10,6 +10,8 @@ go get github.com/OXeu/configcenter/sdk/configcenter
 
 创建一把仅绑定一个具体项目的 API Key，为它授予 `config:read`。SDK 从 Key 推断项目，并发送 `Authorization: Bearer <token>`。使用多项目或 `*` Key 时，可改用 [HTTP API](/docs/api) 显式指定项目 slug。
 
+调用 `LoadPool` 时传入服务根地址 `https://config.example.com` 和完整 token。
+
 ```go
 package integration
 
