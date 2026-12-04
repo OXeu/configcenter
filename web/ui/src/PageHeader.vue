@@ -30,7 +30,6 @@ const brandIcon = {
 }
 const themeLabel = computed(() => msg(theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
 const themeIcon = computed(() => (theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
-const navLabel = computed(() => msg(mode === 'docs' ? 'docs.navigation' : 'nav.main'))
 const docPage = computed(() => data.docPage ?? 'index')
 const rawDocument = computed(() => `/docs/${docPage.value}.md`)
 const docsLinks = [
@@ -39,6 +38,14 @@ const docsLinks = [
   { page: 'sdk', href: '/docs/sdk', label: 'docs.sdk', icon: 'ri-terminal-box-line' },
   { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'ri-plug-line' },
 ]
+const secondaryLinks = computed(() =>
+  docsLinks.map((link) => ({
+    href: link.href,
+    label: msg(link.label),
+    icon: link.icon,
+    current: docPage.value === link.page,
+  })),
+)
 const links = computed(() => {
   const nav = []
   if (data.loggedIn) {
@@ -57,21 +64,11 @@ const links = computed(() => {
       current: data.page === 'settings',
     })
   }
-  if (mode === 'docs') {
-    return nav.concat(
-      docsLinks.map((link) => ({
-        href: link.href,
-        label: msg(link.label),
-        icon: link.icon,
-        current: docPage.value === link.page,
-      })),
-    )
-  }
   return nav.concat({
     href: '/docs/',
     label: msg('nav.docs'),
     icon: 'ri-book-open-line',
-    current: false,
+    current: mode === 'docs',
   })
 })
 
@@ -80,10 +77,6 @@ const avatarSource = computed(() => data.me?.avatar_url ?? '')
 const showAvatar = computed(() => Boolean(avatarSource.value) && !avatarFailed.value)
 watch(avatarSource, () => {
   avatarFailed.value = false
-})
-const roleIcon = computed(() => {
-  if (data.me?.role === 'admin') return 'ri-vip-crown-line'
-  return 'ri-eye-line'
 })
 const accountName = computed(() => data.me?.name.trim() || data.me?.email || '')
 const avatarInitial = computed(() => Array.from(accountName.value)[0]?.toLocaleUpperCase() ?? '')
@@ -119,7 +112,10 @@ async function logout(): Promise<void> {
   <WorkspaceShell
     :mode="mode"
     :links="links"
-    :nav-label="navLabel"
+    :nav-label="msg('nav.main')"
+    :secondary-links="secondaryLinks"
+    :secondary-nav-label="msg('docs.navigation')"
+    :secondary-title="msg('nav.docs')"
     sidebar-storage-key="cc_sidebar_collapsed"
     :collapse-label="msg('nav.collapseSidebar')"
     :expand-label="msg('nav.expandSidebar')"
@@ -137,10 +133,12 @@ async function logout(): Promise<void> {
         <span>{{ msg('app.name') }}</span>
       </NavigationLink>
     </template>
-    <template #utilities>
-      <Button v-if="mode === 'docs'" :href="rawDocument" variant="ghost" size="sm">
+    <template v-if="mode === 'docs'" #secondary-footer>
+      <Button :href="rawDocument" variant="ghost" size="sm" block align="start">
         {{ msg('docs.raw') }}
       </Button>
+    </template>
+    <template #utilities>
       <Button
         :aria-label="themeLabel"
         @click="emit('toggleTheme')"
@@ -163,7 +161,7 @@ async function logout(): Promise<void> {
       </DropdownMenu>
     </template>
     <template v-if="data.loggedIn && data.me" #account>
-      <DropdownMenu ref="userMenu" :label="identityLabel" compact>
+      <DropdownMenu ref="userMenu" :label="identityLabel" block :trigger-label="accountName">
         <template #trigger>
           <div class="user-avatar" role="img" :aria-label="identityLabel">
             <img
@@ -194,12 +192,7 @@ async function logout(): Promise<void> {
             </div>
             <div class="min-w-0">
               <p class="break-words text-sm font-semibold">{{ accountName }}</p>
-              <div class="flex items-center gap-1.5">
-                <span class="badge role-badge" :data-role="data.me.role" aria-hidden="true">
-                  <i :class="roleIcon" aria-hidden="true"></i>
-                </span>
-                <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
-              </div>
+              <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
             </div>
           </div>
           <div class="border-t border-divider pt-1">

@@ -218,7 +218,7 @@ describe('Vue pages', () => {
     expect(restored.attributes('data-theme')).toBe('light')
     restored.unmount()
   })
-  it('shares the OAuth avatar fallback between the trigger and account menu', async () => {
+  it('shows the name and avatar in the full-width account trigger and shares the avatar fallback', async () => {
     const wrapper = mount(App, {
       props: {
         data: { ...data, me: { ...data.me!, avatar_url: 'https://images.example.com/avatar.png' } },
@@ -226,11 +226,14 @@ describe('Vue pages', () => {
     })
     await vi.dynamicImportSettled()
     await flushPromises()
-    const avatar = wrapper.get('.user-avatar')
+    const trigger = wrapper.get('.workspace-account .dropdown-block > button.btn-block')
+    expect(trigger.get('.btn-label').text()).toBe('Admin')
+    expect(trigger.attributes('aria-label')).toBe('Admin Admin')
+    const avatar = trigger.get('.user-avatar')
     expect(avatar.attributes('aria-label')).toBe('Admin Admin')
     expect(avatar.get('img').attributes('src')).toBe('https://images.example.com/avatar.png')
     expect(avatar.get('img').attributes('referrerpolicy')).toBe('no-referrer')
-    await wrapper.get('button[aria-label="Admin Admin"]').trigger('click')
+    await trigger.trigger('click')
     const menu = wrapper.get('.dropdown-content')
     expect(menu.get('.user-avatar img').attributes('src')).toBe(
       'https://images.example.com/avatar.png',
@@ -243,9 +246,9 @@ describe('Vue pages', () => {
     wrapper.unmount()
   })
   it.each([
-    ['admin', 'ri-vip-crown-line'],
-    ['user', 'ri-eye-line'],
-  ])('shows the %s badge and limits account links to admins', async (role, icon) => {
+    ['admin', 'Admin'],
+    ['user', 'User'],
+  ])('shows the %s role as text and limits account links to admins', async (role, label) => {
     const wrapper = mount(App, {
       props: { data: { ...data, isAdmin: role === 'admin', me: { ...data.me!, role } } },
     })
@@ -255,7 +258,8 @@ describe('Vue pages', () => {
     expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
     await wrapper.get('.workspace-account button').trigger('click')
     const menu = wrapper.get('.dropdown-content')
-    expect(menu.find(`.role-badge .${icon}`).exists()).toBe(true)
+    expect(menu.get('.text-muted-foreground').text()).toBe(label)
+    expect(menu.find('.role-badge').exists()).toBe(false)
     expect(menu.find('a[href="/keys"]').exists()).toBe(true)
     expect(menu.find('a[href="/users"]').exists()).toBe(role === 'admin')
     expect(menu.get('button').text()).toBe('More')
@@ -274,6 +278,19 @@ describe('Vue pages', () => {
         attachTo: document.body,
       })
       const header = wrapper.get('header')
+      expect(header.findAll('nav a').map((link) => link.attributes('href'))).toEqual([
+        '/projects',
+        '/settings',
+        '/docs/',
+      ])
+      expect(header.get('nav a[aria-current="page"]').attributes('href')).toBe('/docs/')
+      const toggle = header.get('.workspace-sidebar-toggle button')
+      await toggle.trigger('click')
+      expect(wrapper.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('true')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      expect(wrapper.get('.workspace-docs-links a[aria-current="page"]').attributes('href')).toBe(
+        '/docs/api',
+      )
       expect(header.find('nav a[href="/keys"]').exists()).toBe(false)
       expect(header.find('nav a[href="/users"]').exists()).toBe(false)
       const trigger = header.get<HTMLButtonElement>(`button[aria-label="Admin ${role}"]`)
@@ -314,10 +331,22 @@ describe('Vue pages', () => {
     expect(wrapper.attributes('data-theme')).toBe('dark')
     expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('docs')
     expect(wrapper.get('header img').attributes('src')).toBe('/static/brand/icon-32.webp')
-    expect(wrapper.get('header nav a[aria-current="page"]').attributes('href')).toBe('/docs/api')
-    expect(wrapper.findAll('header nav a[aria-current="page"]')).toHaveLength(1)
-    expect(wrapper.find('a[href="/docs/api.md"]').exists()).toBe(true)
-    expect(wrapper.get('a[href="/docs/mcp"]').text()).toBe('MCP')
+    const mainNav = wrapper.get('header nav[aria-label="Main"]')
+    expect(mainNav.findAll('a')).toHaveLength(1)
+    expect(mainNav.get('a[aria-current="page"]').attributes('href')).toBe('/docs/')
+    const docs = wrapper.get('aside.workspace-docs-nav')
+    expect(docs.get('h2').text()).toBe('Documentation')
+    const docsNav = docs.get('nav[aria-label="Documentation navigation"]')
+    expect(docsNav.findAll('a').map((link) => [link.attributes('href'), link.text()])).toEqual([
+      ['/docs/', 'Overview'],
+      ['/docs/api', 'HTTP API'],
+      ['/docs/sdk', 'Go SDK'],
+      ['/docs/mcp', 'MCP'],
+    ])
+    expect(docsNav.get('a[aria-current="page"]').attributes('href')).toBe('/docs/api')
+    expect(docs.get('footer a[href="/docs/api.md"]').text()).toBe('Markdown source')
+    expect(wrapper.find('header a[href="/docs/api.md"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="#main"]').exists()).toBe(true)
     expect(wrapper.find('main').exists()).toBe(false)
     expect(wrapper.find('dialog').exists()).toBe(false)
     await wrapper.get('button[aria-label="Light mode"]').trigger('click')
