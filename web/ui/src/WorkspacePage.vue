@@ -120,16 +120,16 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <header class="flex flex-wrap items-center justify-between gap-3">
-    <div class="min-w-0">
-      <h1 id="main" tabindex="-1" class="break-words text-2xl font-semibold tracking-tight">
+  <header class="workspace-heading">
+    <div class="workspace-heading-copy">
+      <h1 id="main" tabindex="-1" class="workspace-title">
         {{ title }}
       </h1>
-      <p v-if="data.page === 'keys'" class="mt-1 text-sm text-muted-foreground">
+      <p v-if="data.page === 'keys'" class="workspace-description">
         {{ msg('keys.description') }}
       </p>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="workspace-actions">
       <Button v-if="showViewSwitch" :disabled="state.busy" @click="toggleView" variant="secondary">
         {{ viewLabel }}
       </Button>
@@ -141,11 +141,8 @@ onUnmounted(() => {
       </Button>
     </div>
   </header>
-  <div
-    v-if="data.page === 'project'"
-    class="card flex flex-wrap items-center justify-between gap-2"
-  >
-    <div class="flex flex-wrap gap-1">
+  <div v-if="data.page === 'project'" class="card project-toolbar">
+    <div class="project-tabs">
       <Button
         v-for="tab in tabs"
         :key="tab"
@@ -159,7 +156,7 @@ onUnmounted(() => {
         {{ msg(`projects.${tab}`) }}
       </Button>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="environment-actions">
       <DropdownMenu :disabled="state.busy" :label="environmentLabel">
         <Button
           v-for="env in state.environments"
@@ -204,11 +201,11 @@ onUnmounted(() => {
             <NavigationLink
               v-if="data.page === 'projects' && column === 'name'"
               :href="`/projects/${encodeURIComponent(row.slug)}`"
-              class="font-medium text-primary hover:underline"
+              class="project-link"
               >{{ row.name }}</NavigationLink
             >
-            <span v-else class="whitespace-pre-wrap break-words">{{ cell(row, column) }}</span>
-            <span v-if="primaryBadge(row, column)" class="badge ml-2">
+            <span v-else class="workspace-cell-value">{{ cell(row, column) }}</span>
+            <span v-if="primaryBadge(row, column)" class="badge primary-environment-badge">
               {{ msg('environments.primary') }}
             </span>
             <Button
@@ -269,3 +266,67 @@ onUnmounted(() => {
 
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>
+
+<style lang="less" scoped>
+.workspace-heading,
+.project-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.workspace-heading {
+  gap: 0.75rem;
+}
+
+.workspace-heading-copy {
+  min-width: 0;
+}
+
+.workspace-title {
+  overflow-wrap: break-word;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.workspace-description {
+  margin-block-start: 0.25rem;
+  color: var(--color-muted-foreground);
+}
+
+.workspace-actions,
+.environment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.project-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.project-link {
+  color: var(--color-primary);
+  font-weight: 500;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.workspace-cell-value {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.primary-environment-badge {
+  margin-inline-start: 0.5rem;
+}
+</style>

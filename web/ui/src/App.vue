@@ -32,10 +32,10 @@ onMounted(() => {
 })
 </script>
 <template>
-  <div :data-theme="theme" class="bg-background text-foreground">
+  <div :data-theme="theme" class="app-frame">
     <PageHeader :data="data" :msg="msg" :theme="theme" :mode="mode" @toggle-theme="toggleTheme">
       <WorkspacePage v-if="mode === 'workspace'" :data="data" :page="page" :title="title" />
-      <div v-else-if="mode === 'auth'" id="main" tabindex="-1" class="w-full">
+      <div v-else-if="mode === 'auth'" id="main" tabindex="-1" class="auth-main">
         <AuthCard
           v-if="data.page === 'login'"
           :title="msg('login.title')"
@@ -52,3 +52,14 @@ onMounted(() => {
     <ToastViewport />
   </div>
 </template>
+
+<style lang="less" scoped>
+.app-frame {
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+.auth-main {
+  width: 100%;
+}
+</style>

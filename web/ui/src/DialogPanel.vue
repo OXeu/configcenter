@@ -51,7 +51,7 @@ function setValue(key: string, value: string) {
     :expand-label="msg('dialog.fullWidth')"
     @close="close"
   >
-    <form :id="formId" class="space-y-4 pb-4" @submit.prevent="form.submit">
+    <form :id="formId" class="editor-form" @submit.prevent="form.submit">
       <CheckboxField
         v-if="form.secret !== null"
         v-model="form.secret"
@@ -122,21 +122,21 @@ function setValue(key: string, value: string) {
           {{ msg('secret.replace') }}
         </Button>
       </div>
-      <section v-if="form.scopes !== null" class="space-y-3">
-        <h3 class="text-sm font-medium">{{ msg('keys.scopes') }}</h3>
+      <section v-if="form.scopes !== null" class="scope-list">
+        <h3 class="scope-heading">{{ msg('keys.scopes') }}</h3>
         <p class="field">{{ msg('keys.scopeHelp') }}</p>
         <fieldset
           v-for="scope in form.scopes"
           :key="scope.id"
-          class="card space-y-3 bg-muted"
+          class="card scope-card"
           :aria-label="msg('keys.scopeProject')"
         >
-          <div class="flex items-center gap-2">
+          <div class="scope-project-row">
             <DropdownSelect
               :id="`${formId}-scope-${scope.id}`"
               v-model="scope.project"
               @update:model-value="form.limitScope(scope)"
-              class="min-w-0 flex-1"
+              class="scope-project-select"
               :label="msg('keys.scopeProject')"
               :options="form.scopeProjects"
               :disabled="form.busy"
@@ -149,11 +149,11 @@ function setValue(key: string, value: string) {
               @click="form.excludeScope(scope.id)"
               variant="secondary"
               content="icon"
-              icon="ri-close-line"
+              icon="close-line"
             >
             </Button>
           </div>
-          <div class="grid gap-1 sm:grid-cols-2">
+          <div class="scope-permissions">
             <CheckboxField
               v-for="permission in form.permissionsFor(scope)"
               :key="permission.value"
@@ -177,7 +177,7 @@ function setValue(key: string, value: string) {
       <p v-if="validationError" class="field">{{ validationError }}</p>
     </form>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="dialog-actions">
         <Button :disabled="form.busy" @click="close" variant="ghost">
           {{ msg('common.cancel') }}
         </Button>
@@ -195,23 +195,23 @@ function setValue(key: string, value: string) {
     :close-label="msg('common.close')"
     @close="close"
   >
-    <div v-if="form.token" class="space-y-3">
+    <div v-if="form.token" class="issued-token">
       <p class="field">
         {{ msg('projects.tokenIssued') }}
-        <code class="select-all break-all rounded-md bg-muted p-2 text-foreground">
+        <code class="token-value">
           {{ form.token }}
         </code>
       </p>
-      <div class="flex justify-end">
+      <div class="dialog-actions">
         <Button variant="primary" :disabled="form.busy" @click="close">
           {{ msg('common.close') }}
         </Button>
       </div>
     </div>
-    <form v-else class="space-y-3" @submit.prevent="form.submit">
+    <form v-else class="confirmation-form" @submit.prevent="form.submit">
       <p v-if="form.description" class="field">{{ form.description }}</p>
       <p v-if="validationError" class="field">{{ validationError }}</p>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="dialog-actions">
         <Button :disabled="form.busy" @click="close" variant="ghost">
           {{ msg('common.cancel') }}
         </Button>
@@ -222,3 +222,62 @@ function setValue(key: string, value: string) {
     </form>
   </ModalDialog>
 </template>
+
+<style lang="less" scoped>
+.editor-form > :not(:first-child) {
+  margin-block-start: 1rem;
+}
+
+.editor-form {
+  padding-block-end: 1rem;
+}
+
+:is(.scope-list, .scope-card, .issued-token, .confirmation-form) > :not(:first-child) {
+  margin-block-start: 0.75rem;
+}
+
+.scope-heading {
+  font-weight: 500;
+}
+
+.scope-card {
+  min-inline-size: 0;
+  background: var(--color-muted);
+}
+
+.scope-project-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scope-project-select {
+  min-width: 0;
+  flex: 1;
+}
+
+.scope-permissions {
+  display: grid;
+  gap: 0.25rem;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.token-value {
+  user-select: all;
+  word-break: break-all;
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  padding: 0.5rem;
+}
+</style>

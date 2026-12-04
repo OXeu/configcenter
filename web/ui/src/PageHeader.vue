@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Button from '@oxeu/center-common/ui/Button.vue'
+import Icon from '@oxeu/center-common/ui/Icon.vue'
 import { navigateDocument } from '@oxeu/center-common/ui/navigation.ts'
 import NavigationLink from '@oxeu/center-common/ui/NavigationLink.vue'
 import DropdownMenu from '@oxeu/center-common/ui/DropdownMenu.vue'
@@ -29,14 +30,14 @@ const brandIcon = {
   srcset: '/static/brand/icon-64.webp 2x, /static/brand/icon-128.webp 4x',
 }
 const themeLabel = computed(() => msg(theme === 'dark' ? 'theme.toLight' : 'theme.toDark'))
-const themeIcon = computed(() => (theme === 'dark' ? 'ri-moon-line' : 'ri-sun-line'))
+const themeIcon = computed(() => (theme === 'dark' ? 'moon-line' : 'sun-line'))
 const docPage = computed(() => data.docPage ?? 'index')
 const rawDocument = computed(() => `/docs/${docPage.value}.md`)
 const docsLinks = [
-  { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'ri-book-open-line' },
-  { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'ri-code-s-slash-line' },
-  { page: 'sdk', href: '/docs/sdk', label: 'docs.sdk', icon: 'ri-terminal-box-line' },
-  { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'ri-plug-line' },
+  { page: 'index', href: '/docs/', label: 'docs.overview', icon: 'book-open-line' },
+  { page: 'api', href: '/docs/api', label: 'docs.api', icon: 'code-s-slash-line' },
+  { page: 'sdk', href: '/docs/sdk', label: 'docs.sdk', icon: 'terminal-box-line' },
+  { page: 'mcp', href: '/docs/mcp', label: 'docs.mcp', icon: 'plug-line' },
 ]
 const secondaryLinks = computed(() =>
   docsLinks.map((link) => ({
@@ -52,7 +53,7 @@ const links = computed(() => {
     nav.push({
       href: '/projects',
       label: msg('nav.projects'),
-      icon: 'ri-folder-line',
+      icon: 'folder-line',
       current: data.page === 'projects' || data.page === 'project',
     })
   }
@@ -60,14 +61,14 @@ const links = computed(() => {
     nav.push({
       href: '/settings',
       label: msg('title.settings'),
-      icon: 'ri-settings-3-line',
+      icon: 'settings-3-line',
       current: data.page === 'settings',
     })
   }
   return nav.concat({
     href: '/docs/',
     label: msg('nav.docs'),
-    icon: 'ri-book-open-line',
+    icon: 'book-open-line',
     current: mode === 'docs',
   })
 })
@@ -103,12 +104,7 @@ async function logout(): Promise<void> {
 </script>
 
 <template>
-  <NavigationLink
-    class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
-    href="#main"
-  >
-    <span class="block rounded-md bg-card px-2 py-1">{{ msg('nav.skip') }}</span>
-  </NavigationLink>
+  <NavigationLink class="skip-link" href="#main">{{ msg('nav.skip') }}</NavigationLink>
   <WorkspaceShell
     :mode="mode"
     :links="links"
@@ -123,7 +119,7 @@ async function logout(): Promise<void> {
     <template #brand>
       <NavigationLink class="workspace-brand-link" href="/projects">
         <img
-          class="size-8 shrink-0 rounded-md"
+          class="brand-image"
           :src="brandIcon.src"
           :srcset="brandIcon.srcset"
           width="32"
@@ -147,7 +143,7 @@ async function logout(): Promise<void> {
         :icon="themeIcon"
       />
       <DropdownMenu :label="data.languageLabel" compact>
-        <template #trigger><i class="ri-global-line" aria-hidden="true"></i></template>
+        <template #trigger><Icon name="global-line" /></template>
         <Button
           v-for="language in data.languages"
           :key="language.tag"
@@ -173,12 +169,12 @@ async function logout(): Promise<void> {
               @error="avatarFailed = true"
             />
             <span v-else-if="avatarInitial" aria-hidden="true">{{ avatarInitial }}</span>
-            <i v-else class="ri-user-line" aria-hidden="true"></i>
+            <Icon v-else name="user-line" />
           </div>
         </template>
-        <div class="w-56 max-w-full">
-          <div class="flex items-center gap-2 p-2">
-            <div class="user-avatar h-10 w-10" role="img" :aria-label="identityLabel">
+        <div class="account-menu">
+          <div class="account-summary">
+            <div class="user-avatar account-avatar" role="img" :aria-label="identityLabel">
               <img
                 v-if="showAvatar"
                 :src="avatarSource"
@@ -188,14 +184,14 @@ async function logout(): Promise<void> {
                 @error="avatarFailed = true"
               />
               <span v-else-if="avatarInitial" aria-hidden="true">{{ avatarInitial }}</span>
-              <i v-else class="ri-user-line" aria-hidden="true"></i>
+              <Icon v-else name="user-line" />
             </div>
-            <div class="min-w-0">
-              <p class="break-words text-sm font-semibold">{{ accountName }}</p>
-              <p class="text-xs text-muted-foreground">{{ roleLabel }}</p>
+            <div class="account-identity">
+              <p class="account-name">{{ accountName }}</p>
+              <p class="account-role">{{ roleLabel }}</p>
             </div>
           </div>
-          <div class="border-t border-divider pt-1">
+          <div class="account-links">
             <Button
               href="/keys"
               :aria-current="data.page === 'keys' ? 'page' : undefined"
@@ -204,7 +200,7 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-key-2-line"
+              icon="key-2-line"
             >
               <span>{{ msg('nav.keys') }}</span>
             </Button>
@@ -216,12 +212,12 @@ async function logout(): Promise<void> {
               block
               align="start"
               content="icon-text"
-              icon="ri-group-line"
+              icon="group-line"
             >
               <span>{{ msg('nav.users') }}</span>
             </Button>
           </div>
-          <div class="mt-1 border-t border-divider pt-1">
+          <div class="account-actions">
             <DangerActions
               :actions="accountActions"
               :label="msg('common.more')"
@@ -235,3 +231,54 @@ async function logout(): Promise<void> {
   </WorkspaceShell>
   <DialogPanel v-if="form.open" :form="form" :msg="msg" />
 </template>
+
+<style lang="less" scoped>
+.brand-image {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+}
+
+.account-menu {
+  width: 14rem;
+  max-width: 100%;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.account-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.account-identity {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.account-name {
+  font-weight: 600;
+}
+
+.account-role {
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.account-links,
+.account-actions {
+  border-block-start: 1px solid var(--color-divider);
+  padding-block-start: 0.25rem;
+}
+
+.account-actions {
+  margin-block-start: 0.25rem;
+}
+</style>

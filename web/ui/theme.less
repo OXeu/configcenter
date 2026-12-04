@@ -1,0 +1,14 @@
+@import '@oxeu/center-common/ui/theme.less';
+
+.skip-link:not(:focus) {
+  .visually-hidden();
+}
+
+.skip-link:focus {
+  position: fixed;
+  z-index: 50;
+  inset: 0.5rem auto auto 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-card);
+  padding: 0.25rem 0.5rem;
+}

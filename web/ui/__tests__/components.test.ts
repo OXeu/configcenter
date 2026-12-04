@@ -1,4 +1,5 @@
 import type { PageData } from '../src/data.ts'
+import Icon from '@oxeu/center-common/ui/Icon.vue'
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import { mount, flushPromises } from '@vue/test-utils'
 import App from '../src/App.vue'
@@ -132,9 +133,9 @@ describe('Vue pages', () => {
     expect(wrapper.get('.workspace-nav a[aria-current="page"]').attributes('href')).toBe(
       '/projects',
     )
-    expect(wrapper.get('.workspace-nav a[href="/settings"] i').classes()).toContain(
-      'ri-settings-3-line',
-    )
+    const settingsIcon = wrapper.get('.workspace-nav a[href="/settings"]').getComponent(Icon)
+    expect(settingsIcon.props('name')).toBe('settings-3-line')
+    expect(settingsIcon.get('svg').attributes('aria-hidden')).toBe('true')
     await wrapper.get('button[aria-label="Collapse sidebar"]').trigger('click')
     expect(wrapper.get('.workspace-shell').attributes('data-sidebar-collapsed')).toBe('true')
     wrapper.unmount()
@@ -163,7 +164,10 @@ describe('Vue pages', () => {
     expect(wrapper.get('.workspace-shell').attributes('data-mode')).toBe('auth')
     expect(wrapper.find('.workspace-sidebar').exists()).toBe(false)
     expect(wrapper.get('.workspace-auth-stage .auth-card').text()).toContain('Sign in')
-    expect(wrapper.find('.workspace-auth-utilities .ri-global-line').exists()).toBe(true)
+    const language = wrapper.get('.workspace-auth-utilities button[aria-label="English"]')
+    const languageIcon = language.getComponent(Icon)
+    expect(languageIcon.props('name')).toBe('global-line')
+    expect(languageIcon.get('svg path').attributes('d')).toBeTruthy()
     expect(wrapper.find('a[href="/auth/login"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -258,7 +262,7 @@ describe('Vue pages', () => {
     expect(wrapper.find('a[href="/users"]').exists()).toBe(false)
     await wrapper.get('.workspace-account button').trigger('click')
     const menu = wrapper.get('.dropdown-content')
-    expect(menu.get('.text-muted-foreground').text()).toBe(label)
+    expect(menu.get('.account-role').text()).toBe(label)
     expect(menu.find('.role-badge').exists()).toBe(false)
     expect(menu.find('a[href="/keys"]').exists()).toBe(true)
     expect(menu.find('a[href="/users"]').exists()).toBe(role === 'admin')
@@ -299,7 +303,7 @@ describe('Vue pages', () => {
       const menu = header.get('.dropdown-content')
       expect(menu.get('a[href="/keys"]').text()).toBe(keys)
       expect(menu.get('a[href="/users"]').text()).toBe(users)
-      expect(menu.get('.text-muted-foreground').text()).toBe(role)
+      expect(menu.get('.account-role').text()).toBe(role)
       await menu.get('a[href="/users"]').trigger('keydown', { key: 'Escape' })
       expect(header.find('.dropdown-content').exists()).toBe(false)
       expect(document.activeElement).toBe(trigger.element)

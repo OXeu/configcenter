@@ -81,10 +81,8 @@ describe('dropdown overlay rules', () => {
       checkDropdownStyles('.table-scroll:has(.dropdown-content) { overflow: visible; }'),
     ).toContain('dropdown-no-layout-toggle')
     expect(
-      checkDropdownStyles(
-        readFileSync('.tmp/common/ui/theme.css', 'utf8') + readFileSync('web/ui/theme.css', 'utf8'),
-        true,
-      ),
+      checkDropdownStyles(readFileSync('.tmp/common/ui/theme.less', 'utf8'), true, true),
     ).toEqual([])
+    expect(checkDropdownStyles(readFileSync('web/ui/theme.less', 'utf8'), false, true)).toEqual([])
   })
 })

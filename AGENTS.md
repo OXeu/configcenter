@@ -11,7 +11,7 @@ Rules for anyone (human or model) changing configcenter. They are enforced where
 - OAuth provider construction never contacts the issuer. Discovery runs on login requests; provider outages must not block startup, existing sessions or API-key access. Failed login attempts log the error and remain retryable.
 - `center-common/oauth` — the shared RFC 6749 + OIDC client (discovery, PKCE, id_token verification, userinfo fallback).
 - `internal/server` — gin router, REST handlers, MCP endpoint, Go templates (`templates/shell/vue.html`), embedded static files.
-- `web/ui` — Vue 3 single-file components and Tailwind CSS; Vite Plus builds into `.tmp/ui`, embedded by root `assets.go`.
+- `web/ui` — Vue 3 single-file components and Less. Vite Plus builds into `.tmp/ui`, embedded by root `assets.go`.
 - `sdk/configcenter` — separate module with the public Go client and shared `DataSource`, `LoadSnapshot` and `Snapshot` abstractions. HTTP and in-process database adapters share configuration merging and lookup behavior; keep database queries in `internal/store`.
 - SDK `Load`, `LoadPrefix` and `Watch` tolerate remote read failures, report them through callbacks or warnings, and use unexpired cache, dotenv and defaults. Local-source errors and caller cancellation remain errors; direct backend reads, writes and default initialization remain strict.
 - `docs/commits.md` — the commit message rules (Conventional Commits 1.0.0 plus this repository's constraints).
@@ -70,13 +70,13 @@ Shared `no-restricted-files` lint permits documentation only in top-level `docs/
    - A dialog must not contain only one dropdown field. Open a `DropdownMenu` directly for a single choice; use a separate confirmation dialog when saving requires confirmation. Shared lint checks templates and statically defined `createForm().show()` fields.
    - Their panels use the shared `.dropdown-panel` fixed positioning and `useDropdownPosition`; opening a dropdown must not insert content into normal flow, resize surrounding content or change a parent's overflow.
    - Template and CSS lint reject custom panels and position overrides, including responsive overrides.
-3. **Reuse styles.** Use the `.card`, `.btn`, `.field`, `.input`, `.table`, `.badge` and `.tabs-trigger` classes in `web/ui/theme.css`. Avoid decorative wrappers and duplicate state markup.
+3. **Reuse styles.** Use the `.card`, `.btn`, `.field`, `.input`, `.table`, `.badge` and `.tabs-trigger` classes from `@oxeu/center-common/ui/theme.less`, imported by `web/ui/theme.less`. Write component styles in `<style lang="less">`. Avoid decorative wrappers and duplicate state markup.
 4. **Messages are toasts.** Use `notify()` from `web/ui/src/toast.ts` or `page.report(err)`. No inline alerts, tooltips or popovers. Dialog validation remains inert `.field` text. Server flash text is already translated and delivered in the JSON payload. Ding receives the per-request CSP style nonce.
 5. **Vue owns the DOM.** Oxlint's `center/no-page-dom-access` bans document calls and HTML sinks in scripts. Only `main.ts` reads `#page-data` once. Component template refs may call native dialog methods; do not query or rewrite page DOM.
 6. **Template checks.** Oxlint JS plugins receive script ASTs, not Vue template nodes. `tools/oxlint/templates.ts`, exercised against every SFC by Vitest, checks dialog-only inputs, inline messages/icons, unsafe HTML/URLs, unprotected new-tab links, raw DOM expressions, control names and expression length. These checks are deliberately separate from Oxlint; they are not a full accessibility audit. Review keyboard behavior and labels as well.
 7. **Short templates.** Directive expressions are at most 50 characters. Move behavior and complex conditions to named functions or computed state. Component files stay below 400 nonblank lines.
 8. **Translations.** Components use `msg(id, vars)` from `web/ui/src/i18n.ts`. Both English and Chinese catalogs in `internal/i18n/locales` contain every ID; the same catalogs supply frontend fallbacks and Go page messages. Keep `/language?lang=` and the header language menu. Do not retranslate server flash text.
-9. **Icons.** Use Remix Icon classes with `aria-hidden="true"`. No SVG markup or emoji in templates. The favicon and vendored icon font remain static assets.
+9. **Icons.** Use `@oxeu/center-common/ui/Icon.vue` or the shared controls' `icon` prop. The shared component renders decorative SVG icons. No SVG markup or emoji in application templates.
 10. **Types and formatting.**
 
     - JavaScript/TypeScript scripts must use `.ts`; every Vue script block must use `lang="ts"`.

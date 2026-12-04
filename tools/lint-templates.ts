@@ -27,7 +27,9 @@ function check(directory: string): void {
       const source = descriptor.template?.content ?? ''
       const errors = [
         ...checkTemplate(source, path),
-        ...descriptor.styles.flatMap((style) => checkDropdownStyles(style.content)),
+        ...descriptor.styles.flatMap((style) =>
+          checkDropdownStyles(style.content, false, style.lang === 'less'),
+        ),
         ...checkDangerTemplate(source, path),
         ...checkIconLabels(source, descriptor.scriptSetup?.content ?? '', catalogs),
       ]
@@ -36,8 +38,10 @@ function check(directory: string): void {
   }
 }
 check('web/ui/src')
-const styleErrors = checkDropdownStyles(
-  readFileSync('.tmp/common/ui/theme.css', 'utf8') + readFileSync('web/ui/theme.css', 'utf8'),
-  true,
-)
-if (styleErrors.length) throw new Error(`web/ui/theme.css: ${styleErrors.join(', ')}`)
+for (const [path, requireBase] of [
+  ['.tmp/common/ui/theme.less', true],
+  ['web/ui/theme.less', false],
+] as const) {
+  const errors = checkDropdownStyles(readFileSync(path, 'utf8'), requireBase, true)
+  if (errors.length) throw new Error(`${path}: ${errors.join(', ')}`)
+}

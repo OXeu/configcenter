@@ -94,7 +94,7 @@ function format() {
     </div>
     <slot :sync-scroll="syncScroll" :set-composing="setComposing" />
   </div>
-  <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="config-value-actions">
     <DropdownMenu :label="modes[mode]" :disabled="disabled">
       <Button
         v-for="(label, option) in modes"
@@ -124,7 +124,14 @@ function format() {
   <p v-if="invalidJson" :id="validationId" class="field">{{ msg('editor.invalidJson') }}</p>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
+.config-value-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
 .config-value-frame {
   position: relative;
   border-radius: var(--radius-md);

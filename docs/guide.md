@@ -10,7 +10,7 @@ Open `/docs/` on your running server for the integration documentation. Public M
 
 - Go 1.26, gin and gorm with SQLite.
 - A Go HTML/JSON shell plus Vue 3, built with Vite Plus.
-- shadcn/ui-style Tailwind CSS with Remix Icon, using a vendored font without inline SVG.
+- Less styling and SVG icons from the shared UI library.
 - Transient messages as [ding](https://github.com/YusufCeng1z/ding) toasts.
 - An OAuth 2.0 authorization-code + PKCE client for OIDC issuers or plain OAuth servers with a userinfo endpoint.
 
